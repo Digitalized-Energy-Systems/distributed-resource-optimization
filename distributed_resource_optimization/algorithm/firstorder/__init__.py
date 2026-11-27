@@ -6,6 +6,8 @@ combinatorial heuristics:
 
 * :mod:`.consensus` — consensus + innovations (agreement on λ plus local mismatch terms).
 * :mod:`.diffusion` — adapt-then-combine diffusion.
+* :mod:`.exact_diffusion` — adapt-correct-combine diffusion (exact minimiser).
+* :mod:`.fdgdm` — fast distributed gradient descent on a fixed sum (Bai et al. 2022).
 * :mod:`.gossip_qp` — primal-dual (dual-subgradient) token-passing QP
   with a single coupling multiplier.
 """

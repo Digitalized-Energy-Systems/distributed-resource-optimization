@@ -116,6 +116,15 @@ Algorithms
 
       :doc:`algorithms/exact_diffusion`
 
+   .. grid-item-card::
+      :shadow: sm
+
+      **FDGDM**
+      ^^^
+      Fast distributed gradient descent on a fixed sum, weights from degree and curvature (Bai et al. 2022).
+
+      :doc:`algorithms/fdgdm`
+
 ----
 
 Quick look
@@ -233,6 +242,7 @@ Where to go next
    algorithms/deed_admm
    algorithms/diffusion
    algorithms/exact_diffusion
+   algorithms/fdgdm
 
 .. toctree::
    :hidden:
