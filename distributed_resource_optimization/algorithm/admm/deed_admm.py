@@ -26,7 +26,7 @@ self (the sum above runs over the arrived peers).
 Stop: a participant is *converged* when its primal residual is small,
 ‖ξ_i‖₂ ≤ √T·eps_abs + eps_rel·‖x_i‖₂ (Thm 2 iii: ξ → 0), and its participant reports its dual
 check converged (:meth:`DEEDParticipant.converged`). Flag flips go to the coordinator
-(:class:`ConsensusCoordinator`, reused as is); its stop and ``max_iter`` end the run as for
+(:class:`PeerCoordinator`, reused as is); its stop and ``max_iter`` end the run as for
 consensus + innovations.
 """
 
@@ -42,7 +42,7 @@ from typing import TYPE_CHECKING, Any, Callable
 import numpy as np
 
 from ..core import DistributedAlgorithm, OptimizationMessage
-from ..firstorder.consensus.innovations import ConsensusReport, ConsensusStart
+from ..peer import PeerReport, PeerStart
 
 if TYPE_CHECKING:
     from ...carrier.core import Carrier
@@ -80,7 +80,7 @@ class DEEDMessage(OptimizationMessage):
 
 
 class DEEDADMMAlgorithm(DistributedAlgorithm):
-    """One DEED-ADMM participant; started and stopped by a :class:`ConsensusCoordinator`
+    """One DEED-ADMM participant; started and stopped by a :class:`PeerCoordinator`
     (its λ0 is the initial λ_i,0).
 
     :param finish_callback: ``(algorithm, carrier)``, called once when the participant stops.
@@ -114,7 +114,7 @@ class DEEDADMMAlgorithm(DistributedAlgorithm):
         self.xi: np.ndarray | None = None
         self.k = 0
         self.stopped = False
-        self._start: ConsensusStart | None = None
+        self._start: PeerStart | None = None
         self._peers: list = []
         self._inbox: dict[int, list[DEEDMessage]] = defaultdict(list)
         self._converged = False
@@ -125,9 +125,9 @@ class DEEDADMMAlgorithm(DistributedAlgorithm):
     async def on_exchange_message(self, carrier: "Carrier", message_data: Any, meta: Any) -> None:
         if self.stopped:
             return
-        if isinstance(message_data, ConsensusStart):
+        if isinstance(message_data, PeerStart):
             self._start = message_data
-            self.lam = np.array(message_data.lam, dtype=float)
+            self.lam = np.array(message_data.data, dtype=float)
             self.xi = np.array(self.participant.coupling(), dtype=float)  # line 1
             self._peers = [a for a in carrier.others("") if a in message_data.participants]
             self._send(carrier)
@@ -136,7 +136,7 @@ class DEEDADMMAlgorithm(DistributedAlgorithm):
         elif isinstance(message_data, DEEDMessage):
             if message_data.k >= self.k:  # a message of a finished (deadline) round is dropped
                 self._inbox[message_data.k].append(message_data)
-        elif isinstance(message_data, ConsensusReport):
+        elif isinstance(message_data, PeerReport):
             return  # a peer's report to a coordinator hosted on this agent: not for the participant
         else:  # the coordinator's end of the run (OptimizationFinishedMessage)
             self._stop(carrier)
@@ -200,7 +200,7 @@ class DEEDADMMAlgorithm(DistributedAlgorithm):
             self._advance(carrier)
 
     def _report(self, carrier: "Carrier", converged: bool, done: bool = False) -> None:
-        report = ConsensusReport(carrier.get_address(), converged, self.k, done)
+        report = PeerReport(carrier.get_address(), converged, self.k, done)
         carrier.send_to_other(report, self._start.coordinator)
 
     def _stop(self, carrier: "Carrier") -> None:

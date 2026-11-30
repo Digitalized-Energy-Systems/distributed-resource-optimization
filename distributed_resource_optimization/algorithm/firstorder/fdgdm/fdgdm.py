@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any, Callable
 import numpy as np
 
 from ...core import ControlMessage, DistributedAlgorithm, OptimizationMessage
-from ..consensus.innovations import ConsensusCoordinator, ConsensusReport, ConsensusStart
+from ...peer import PeerCoordinator, PeerReport, PeerStart
 
 if TYPE_CHECKING:
     from ....carrier.core import Carrier
@@ -110,7 +110,7 @@ class FDGDMAlgorithm(DistributedAlgorithm):
         self._grad: np.ndarray | None = None
         self.k = 0
         self.stopped = False
-        self._start: ConsensusStart | None = None
+        self._start: PeerStart | None = None
         self._peers: list = []
         self._du = 0.0
         self._converged = False
@@ -124,7 +124,7 @@ class FDGDMAlgorithm(DistributedAlgorithm):
         if isinstance(message_data, FDGDMShareRequest):
             carrier.reply_to_other(FDGDMShare(np.asarray(self.actor.share(), dtype=float)), meta)
             return
-        if isinstance(message_data, ConsensusStart):
+        if isinstance(message_data, PeerStart):
             if self._start is not None:
                 return
             self._start = message_data
@@ -134,7 +134,7 @@ class FDGDMAlgorithm(DistributedAlgorithm):
                 else [a for a in carrier.others("") if a in message_data.participants]
             )
             self._du = len(self._peers) * self.curvature
-            self.x = np.asarray(self.actor.start(message_data.lam), dtype=float)
+            self.x = np.asarray(self.actor.start(message_data.data), dtype=float)
             self._grad = np.asarray(self.actor.gradient(self.x), dtype=float)
             if not self._peers:
                 # alone: its row of W is 0 (eq. 15), x never moves — converged and done at once
@@ -147,7 +147,7 @@ class FDGDMAlgorithm(DistributedAlgorithm):
         elif isinstance(message_data, FDGDMMessage):
             if message_data.k >= self.k:  # a packet of a finished (deadline) round is dropped
                 self._inbox[message_data.k].append(message_data)
-        elif isinstance(message_data, (ConsensusReport, FDGDMShare)):
+        elif isinstance(message_data, (PeerReport, FDGDMShare)):
             return  # for a coordinator hosted on this participant's agent
         else:  # the coordinator's end of the run (OptimizationFinishedMessage)
             self._stop(carrier)
@@ -203,7 +203,7 @@ class FDGDMAlgorithm(DistributedAlgorithm):
             self._advance(carrier)
 
     def _report(self, carrier: "Carrier", converged: bool, done: bool = False) -> None:
-        report = ConsensusReport(carrier.get_address(), converged, self.k, done)
+        report = PeerReport(carrier.get_address(), converged, self.k, done)
         carrier.send_to_other(report, self._start.coordinator)
 
     def _stop(self, carrier: "Carrier") -> None:
@@ -211,7 +211,7 @@ class FDGDMAlgorithm(DistributedAlgorithm):
         self.finish_callback(self, carrier)
 
 
-class FDGDMCoordinator(ConsensusCoordinator):
+class FDGDMCoordinator(PeerCoordinator):
     """Consensus's coordinator (reports, stop, ``settle_s``) with FDGDM's kick-off: it gathers
     every participant's share and sends each its own start ``split(shares)[address]``, which must
     meet the sum of eq. (7) — FDGDM keeps that sum from the first step on (eq. 10).
@@ -237,7 +237,7 @@ class FDGDMCoordinator(ConsensusCoordinator):
         starts = self.split({p: r.data for p, r in zip(self.participants, replies)})
         t0 = carrier.now() + self.start_latency  # round 0 starts once every start has arrived
         for p in self.participants:
-            start = ConsensusStart(starts[p], self.participants, carrier.get_address(), t0)
+            start = PeerStart(starts[p], self.participants, carrier.get_address(), t0)
             carrier.send_to_other(start, p)
         await carrier.wait_for(self._finished)
         return self.result

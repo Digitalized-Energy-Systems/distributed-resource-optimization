@@ -9,7 +9,7 @@ neighbours only. Per round i (eqs. 98–100):
 
 The correction removes plain diffusion's O(μ) bias: the iterates reach the exact minimiser for a
 locally balanced A. A = Hastings rule with equal μ_k/q_k (Policy 1, eq. 18) = 1/max(n_k, n_ℓ),
-n = |N| incl. the node (S8a's :func:`~..diffusion.diffusion.metropolis`), from the degrees in the
+n = |N| incl. the node (:func:`hastings`), from the degrees in the
 packets; it is doubly stochastic, so the Perron vector is uniform and one μ serves all (eq. 13).
 No stop rule (the algorithm repeats for i = 0, 1, …): the run ends at ``max_iter``.
 """
@@ -26,11 +26,23 @@ from typing import TYPE_CHECKING, Any, Callable
 import numpy as np
 
 from ...core import DistributedAlgorithm, OptimizationMessage
-from ..consensus.innovations import ConsensusReport, ConsensusStart
-from ..diffusion.diffusion import DiffusionAlgorithm, metropolis
+from ...peer import PeerReport, PeerStart
 
 if TYPE_CHECKING:
     from ....carrier.core import Carrier
+
+
+# 2026-11-30 D-280: own copies, no import from the diffusion algorithm (different paper)
+def hastings(n_k: int, n_l: int) -> float:
+    """Y19 Policy 1 (eq. 18) with equal μ/q: a_ℓk = 1/max(n_k, n_ℓ), n = |N| incl. the node."""
+    return 1 / max(n_k, n_l)
+
+
+def _combine(own: np.ndarray, values: list, weights: list) -> np.ndarray:
+    """Σ_ℓ a_ℓk·value_ℓ with the own weight 1 − Σ a_ℓk; a missing packet's weight goes to self."""
+    return (1.0 - sum(weights)) * own + sum(
+        (a * v for a, v in zip(weights, values)), np.zeros_like(own)
+    )
 
 
 class ExactDiffusionActor(ABC):
@@ -81,7 +93,7 @@ class ExactDiffusionAlgorithm(DistributedAlgorithm):
         self._phi: np.ndarray | None = None
         self.k = 0
         self.stopped = False
-        self._start: ConsensusStart | None = None
+        self._start: PeerStart | None = None
         self._peers: list = []
         self._inbox: dict[int, list[ExactDiffusionMessage]] = defaultdict(list)
         self.rounds_by_deadline = 0
@@ -90,7 +102,7 @@ class ExactDiffusionAlgorithm(DistributedAlgorithm):
     async def on_exchange_message(self, carrier: "Carrier", message_data: Any, meta: Any) -> None:
         if self.stopped:
             return
-        if isinstance(message_data, ConsensusStart):
+        if isinstance(message_data, PeerStart):
             if self._start is not None:
                 return
             self._start = message_data
@@ -103,7 +115,7 @@ class ExactDiffusionAlgorithm(DistributedAlgorithm):
         elif isinstance(message_data, ExactDiffusionMessage):
             if message_data.k >= self.k:  # a packet of a finished (deadline) round is dropped
                 self._inbox[message_data.k].append(message_data)
-        elif isinstance(message_data, ConsensusReport):
+        elif isinstance(message_data, PeerReport):
             return  # a peer's report to a coordinator on this agent
         else:  # the coordinator's end of the run (OptimizationFinishedMessage)
             self._stop(carrier)
@@ -133,11 +145,11 @@ class ExactDiffusionAlgorithm(DistributedAlgorithm):
         received = self._inbox.pop(self.k, [])  # [] = every packet lost (deadline round)
         n_k = len(self._peers) + 1
         # eq. (100) with Ā = (I + A)/2: ā_ℓk = a_ℓk/2, ā_kk = 1 − Σ ā_ℓk = (1 + a_kk)/2
-        a = [metropolis(n_k, m.degree + 1) / 2 for m in received]
-        self.w = DiffusionAlgorithm._combine(self._phi, [m.phi for m in received], a)
+        a = [hastings(n_k, m.degree + 1) / 2 for m in received]
+        self.w = _combine(self._phi, [m.phi for m in received], a)
         self.k += 1
         if self.k >= self.max_iter:
-            report = ConsensusReport(carrier.get_address(), False, self.k, True)
+            report = PeerReport(carrier.get_address(), False, self.k, True)
             carrier.send_to_other(report, self._start.coordinator)
             self._stop(carrier)
             return

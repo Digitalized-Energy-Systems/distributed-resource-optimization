@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any, Callable
 import numpy as np
 
 from ...core import DistributedAlgorithm, OptimizationMessage
-from ..consensus.innovations import ConsensusReport, ConsensusStart
+from ...peer import PeerReport, PeerStart
 
 if TYPE_CHECKING:
     from ....carrier.core import Carrier
@@ -123,7 +123,7 @@ class DiffusionAlgorithm(DistributedAlgorithm):
         self.count, self.reset_at = 0, None
         self.k = 0
         self.stopped = False
-        self._start: ConsensusStart | None = None
+        self._start: PeerStart | None = None
         self._peers: list = []
         self._inbox: dict[int, list[DiffusionMessage]] = defaultdict(list)
         self.rounds_by_deadline = 0
@@ -132,7 +132,7 @@ class DiffusionAlgorithm(DistributedAlgorithm):
     async def on_exchange_message(self, carrier: "Carrier", message_data: Any, meta: Any) -> None:
         if self.stopped:
             return
-        if isinstance(message_data, ConsensusStart):
+        if isinstance(message_data, PeerStart):
             if self._start is not None:
                 return
             self._start = message_data
@@ -144,7 +144,7 @@ class DiffusionAlgorithm(DistributedAlgorithm):
         elif isinstance(message_data, DiffusionMessage):
             if message_data.k >= self.k:  # a packet of a finished (deadline) round is dropped
                 self._inbox[message_data.k].append(message_data)
-        elif isinstance(message_data, ConsensusReport):
+        elif isinstance(message_data, PeerReport):
             return  # a peer's report to a coordinator on this agent (see consensus)
         else:  # the coordinator's end of the run (OptimizationFinishedMessage)
             self._stop(carrier)
@@ -209,7 +209,7 @@ class DiffusionAlgorithm(DistributedAlgorithm):
         if self.reset_at == self.k:
             self._reset()
         if self.k >= self.max_iter:
-            report = ConsensusReport(carrier.get_address(), False, self.k, True)
+            report = PeerReport(carrier.get_address(), False, self.k, True)
             carrier.send_to_other(report, self._start.coordinator)
             self._stop(carrier)
             return

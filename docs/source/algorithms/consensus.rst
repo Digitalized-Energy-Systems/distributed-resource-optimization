@@ -40,8 +40,10 @@ iteration :math:`k`.
 Protocol
 --------
 
-1. A :class:`~distributed_resource_optimization.ConsensusCoordinator` sends a
-   :class:`~distributed_resource_optimization.ConsensusStart` (initial :math:`\lambda`,
+The run protocol (``algorithm/peer.py``) is shared by all peer algorithms.
+
+1. A :class:`~distributed_resource_optimization.PeerCoordinator` sends a
+   :class:`~distributed_resource_optimization.PeerStart` (initial :math:`\lambda`,
    participant list, its own address) to every participant.
 2. Participants exchange :class:`~distributed_resource_optimization.ConsensusMessage`\ s
    with their peers and iterate.
@@ -49,9 +51,9 @@ Protocol
    :meth:`~distributed_resource_optimization.ConsensusActor.converged` is true, checked after the
    innovation at the new :math:`\lambda` (HKW15 Fig. 3: :math:`P^{(i+1)}` vs :math:`P^{(i)}`); it reports
    every flip of that flag to the coordinator
-   (:class:`~distributed_resource_optimization.ConsensusReport`).
+   (:class:`~distributed_resource_optimization.PeerReport`).
 4. When all participants are converged the coordinator returns a
-   :class:`~distributed_resource_optimization.ConsensusResult` (stop reason, iterations and the
+   :class:`~distributed_resource_optimization.PeerResult` (stop reason, iterations and the
    carrier ``time`` of the stop — simulated time under a mango simulation); with the mango carrier its
    ``OptimizationFinishedMessage`` stops the participants. Each participant also stops on
    its own after ``max_iter`` iterations and then calls ``finish_callback``.
@@ -80,6 +82,6 @@ See Also
 --------
 
 - :class:`~distributed_resource_optimization.ConsensusInnovationsAlgorithm`,
-  :class:`~distributed_resource_optimization.ConsensusCoordinator`
+  :class:`~distributed_resource_optimization.PeerCoordinator`
 - :class:`~distributed_resource_optimization.ConsensusActor`,
   :func:`~distributed_resource_optimization.power_step`

@@ -22,11 +22,11 @@ from mango.express.topology import AGENT_NODE_KEY  # noqa: E402
 from mango.simulation.communication import PackageResult  # noqa: E402
 
 from distributed_resource_optimization import (  # noqa: E402
-    ConsensusCoordinator,
-    ConsensusStart,
     DEEDADMMAlgorithm,
     DEEDMessage,
     DEEDParticipant,
+    PeerCoordinator,
+    PeerStart,
 )
 from distributed_resource_optimization.carrier.mango_carrier import (  # noqa: E402
     CoordinatorRole,
@@ -122,7 +122,7 @@ async def run(max_iter, loss=0.0, round_timeout=None, eps_abs=1e-7, eps_rel=1e-6
         )
         for aid, algo in algos.items()
     }
-    coordinator = ConsensusCoordinator(
+    coordinator = PeerCoordinator(
         [a.addr for a in agents.values()], np.zeros(2), start_latency=0.03
     )
     agents["c"] = world.register(
@@ -183,7 +183,7 @@ class _Still(DEEDParticipant):
 def test_missing_edge_weight_goes_to_self():
     # a deadline round with only peer a's message: λ̃ = λ + β(λ_a − λ), b's edge is dropped (Q-Z6 A)
     algo = DEEDADMMAlgorithm(lambda *_: None, _Still(), beta=0.25, gamma=2.0)
-    algo._start = ConsensusStart(np.zeros(1), ["p0", "a", "b"], "c")
+    algo._start = PeerStart(np.zeros(1), ["p0", "a", "b"], "c")
     algo._peers = ["a", "b"]
     algo.lam, algo.xi = np.array([1.0]), np.array([4.0])
     algo._inbox[0].append(DEEDMessage(np.array([5.0]), np.array([0.0]), 0))
