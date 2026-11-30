@@ -29,6 +29,7 @@ Six algorithm families are available:
 | **DEED-ADMM** | Σ (x_i − y_i) = 0 with local boxes; peers exchange (λ, ξ) (Zhu et al. 2025) | Coordinator starts and stops |
 | **Diffusion** | Σ_j w[j] = target, own cost per entry; the target is learnt by information sharing (de Azevedo et al. 2017) | Fully distributed (coordinator only starts) |
 | **Exact diffusion** | min Σ_k J_k(w) over a common w; adapt-correct-combine reaches the exact minimiser (Yuan et al. 2019) | Coordinator starts and ends at `max_iter` |
+| **FDGDM** | min Σ_i F_i(x_i), Σ_i x_i fixed at the start, local sets; gradients swapped with degree/curvature weights (Bai et al. 2022) | Coordinator splits the start, collects stop flags |
 
 Two carriers are included:
 

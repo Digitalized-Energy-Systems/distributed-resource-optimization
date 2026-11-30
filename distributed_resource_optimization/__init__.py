@@ -17,6 +17,8 @@ Algorithms
   sum-keeping "nudge" in one packet per round (de Azevedo et al. 2017).
 * **Exact diffusion** — adapt-correct-combine diffusion that reaches the exact minimiser of
   Σ J_k (Yuan et al. 2019, Algorithm 1).
+* **FDGDM** — fast distributed gradient descent: neighbours swap gradients with weights from
+  their degree and curvature bound, so the coupled sum stays at its start (Bai et al. 2022).
 
 Carriers
 --------
@@ -197,6 +199,16 @@ from .algorithm.firstorder.exact_diffusion.exact_diffusion import (
     ExactDiffusionMessage,
 )
 
+# FDGDM
+from .algorithm.firstorder.fdgdm.fdgdm import (
+    FDGDMActor,
+    FDGDMAlgorithm,
+    FDGDMCoordinator,
+    FDGDMMessage,
+    FDGDMShare,
+    FDGDMShareRequest,
+)
+
 # Distributed QP (gossip primal-dual)
 from .algorithm.firstorder.gossip_qp.core import (
     GossipQPAlgorithm,
@@ -338,6 +350,13 @@ __all__ = [
     "ExactDiffusionActor",
     "ExactDiffusionAlgorithm",
     "ExactDiffusionMessage",
+    # FDGDM
+    "FDGDMActor",
+    "FDGDMAlgorithm",
+    "FDGDMCoordinator",
+    "FDGDMMessage",
+    "FDGDMShare",
+    "FDGDMShareRequest",
     # Distributed QP (gossip primal-dual)
     "LedgerEntry",
     "GossipQPMessage",
