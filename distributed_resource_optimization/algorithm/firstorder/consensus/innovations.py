@@ -16,21 +16,21 @@ Rounds are synchronous: iteration k waits for every peer's λ of iteration k.
 Stop: a participant is *converged* when ``max |Δλ| < eps`` and its actor reports
 :meth:`ConsensusActor.converged`; as HKW15 Fig. 3 the innovation is evaluated at the new λ right
 after the update (P⁽ⁱ⁺¹⁾, eq. 27/29; P⁽⁰⁾ at the start λ), so the actor's check compares P⁽ⁱ⁺¹⁾
-with P⁽ⁱ⁾. It reports flips of that flag to the coordinator (:class:`ConsensusReport`); the coordinator ends the run when all participants are converged
+with P⁽ⁱ⁾. It reports flips of that flag to the coordinator (:class:`PeerReport`); the coordinator ends the run when all participants are converged
 (the carrier's :class:`OptimizationFinishedMessage` is the stop). Each participant also stops on
 its own after ``max_iter`` iterations. On stopping it calls ``finish_callback(algorithm, carrier)``.
 """
 
 from __future__ import annotations
 
-import asyncio
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable
 
 import numpy as np
 
-from ...core import ControlMessage, Coordinator, DistributedAlgorithm, OptimizationMessage
+from ...core import DistributedAlgorithm, OptimizationMessage
+from ...peer import PeerReport, PeerStart
 
 if TYPE_CHECKING:
     from ....carrier.core import Carrier
@@ -55,42 +55,11 @@ def power_step(c: float, exponent: float) -> Callable[[int], float]:
 
 
 @dataclass
-class ConsensusStart(OptimizationMessage, ControlMessage):
-    """Kick-off from the coordinator: initial λ, who takes part, where to report."""
-
-    lam: np.ndarray
-    participants: list
-    coordinator: Any
-    t0: float = 0.0  # carrier time at which round 0 starts for everyone (round deadlines)
-
-
-@dataclass
 class ConsensusMessage(OptimizationMessage):
     """λ of the sender after *k* iterations."""
 
     lam: np.ndarray
     k: int
-
-
-@dataclass
-class ConsensusReport(OptimizationMessage, ControlMessage):
-    """Participant → coordinator: its converged flag flipped, or it hit ``max_iter`` (*done*)."""
-
-    sender: Any
-    converged: bool
-    k: int
-    done: bool = False
-
-
-@dataclass
-class ConsensusResult(OptimizationMessage):
-    """What the coordinator saw: ``stop_reason`` "converged" or "max_iter", and the carrier time
-    of the stop (``time``; under a simulation the simulated time to solution). Travels inside
-    the carrier's finish message, hence a protocol message (JSON codec)."""
-
-    stop_reason: str
-    iterations: int
-    time: float = 0.0
 
 
 class ConsensusInnovationsAlgorithm(DistributedAlgorithm):
@@ -132,7 +101,7 @@ class ConsensusInnovationsAlgorithm(DistributedAlgorithm):
         self._mismatch: np.ndarray | None = None  # innovation at self.lam
         self.k = 0
         self.stopped = False
-        self._start: ConsensusStart | None = None
+        self._start: PeerStart | None = None
         self._peers: list = []
         self._inbox: dict[int, list[np.ndarray]] = defaultdict(list)
         self._converged = False
@@ -143,9 +112,9 @@ class ConsensusInnovationsAlgorithm(DistributedAlgorithm):
     async def on_exchange_message(self, carrier: "Carrier", message_data: Any, meta: Any) -> None:
         if self.stopped:
             return
-        if isinstance(message_data, ConsensusStart):
+        if isinstance(message_data, PeerStart):
             self._start = message_data
-            self.lam = np.array(message_data.lam, dtype=float)
+            self.lam = np.array(message_data.data, dtype=float)
             self._mismatch = self.actor.innovation(self.lam)  # P⁽⁰⁾ at λ⁽⁰⁾
             self._peers = [a for a in carrier.others("") if a in message_data.participants]
             self._send_lam(carrier)
@@ -154,7 +123,7 @@ class ConsensusInnovationsAlgorithm(DistributedAlgorithm):
         elif isinstance(message_data, ConsensusMessage):
             if message_data.k >= self.k:  # a λ of a finished (deadline) round is dropped
                 self._inbox[message_data.k].append(message_data.lam)
-        elif isinstance(message_data, ConsensusReport):
+        elif isinstance(message_data, PeerReport):
             # a peer's report to a coordinator hosted on this participant's agent: not for the
             # participant; only the coordinator's end of the run stops it
             return
@@ -219,81 +188,9 @@ class ConsensusInnovationsAlgorithm(DistributedAlgorithm):
             self._advance(carrier)
 
     def _report(self, carrier: "Carrier", converged: bool, done: bool = False) -> None:
-        report = ConsensusReport(carrier.get_address(), converged, self.k, done)
+        report = PeerReport(carrier.get_address(), converged, self.k, done)
         carrier.send_to_other(report, self._start.coordinator)
 
     def _stop(self, carrier: "Carrier") -> None:
         self.stopped = True
         self.finish_callback(self, carrier)
-
-
-class ConsensusCoordinator(Coordinator):
-    """Starts the participants and ends the run once all report converged (or all hit max_iter).
-
-    :param participants: Addresses of all participants.
-    :param lam0: Initial λ for every participant (e.g. a flat start); ``()`` for an algorithm
-        without one (diffusion, 2026-11-24 D-238). Required, so a forgotten λ fails here.
-    :param settle_s: When all flags say converged, wait this long (carrier clock) and stop only if
-        they still do. Reports reach the coordinator after different delays (multi-hop routes), so a
-        late "not converged" flip can still be on its way; set it to the longest report delay.
-        0 (default) = stop at once (equal delays, e.g. every participant a neighbour).
-    :param start_latency: Longest delay of the start message to a participant; round 0 of the
-        participants' round deadlines (``round_timeout``) starts that long after sending.
-    """
-
-    def __init__(
-        self,
-        participants: list,
-        lam0: np.ndarray,
-        settle_s: float = 0.0,
-        start_latency: float = 0.0,
-    ) -> None:
-        self.participants = list(participants)
-        self.lam0 = np.asarray(lam0, dtype=float)
-        self.settle_s = settle_s
-        self.start_latency = start_latency
-        self._settling = False
-        self.result: ConsensusResult | None = None
-        self._flags: dict = {}
-        self._done: set = set()
-        self._k = 0
-        self._finished: asyncio.Future | None = None
-
-    async def start_optimization(self, carrier: "Carrier", message_data: Any, meta: Any):
-        self._finished = asyncio.get_event_loop().create_future()
-        t0 = carrier.now() + self.start_latency  # round 0 starts once every start has arrived
-        start = ConsensusStart(self.lam0, self.participants, carrier.get_address(), t0)
-        for p in self.participants:
-            carrier.send_to_other(start, p)
-        await carrier.wait_for(self._finished)
-        return self.result
-
-    async def on_exchange_message(self, carrier: "Carrier", message_data: Any, meta: Any) -> None:
-        """Collects each :class:`ConsensusReport` (carriers forward participant messages here)."""
-        if not isinstance(message_data, ConsensusReport) or self._finished.done():
-            return
-        self._flags[message_data.sender] = message_data.converged
-        if message_data.done:
-            self._done.add(message_data.sender)
-        self._k = max(self._k, message_data.k)
-        if len(self._done) == len(self.participants):
-            self._finish(ConsensusResult("max_iter", self._k, carrier.now()))
-        elif self._all_converged():
-            if self.settle_s <= 0:
-                self._finish(ConsensusResult("converged", self._k, carrier.now()))
-            elif not self._settling:
-                self._settling = True
-                carrier.spawn(self._settle(carrier))
-
-    def _all_converged(self) -> bool:
-        return all(self._flags.get(p, False) for p in self.participants)
-
-    async def _settle(self, carrier: "Carrier") -> None:
-        await carrier.sleep(self.settle_s)
-        self._settling = False
-        if not self._finished.done() and self._all_converged():
-            self._finish(ConsensusResult("converged", self._k, carrier.now()))
-
-    def _finish(self, result: ConsensusResult) -> None:
-        self.result = result
-        self._finished.set_result(result)

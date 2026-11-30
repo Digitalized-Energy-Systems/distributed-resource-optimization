@@ -176,12 +176,8 @@ from .algorithm.core import (
 # Consensus
 from .algorithm.firstorder.consensus.innovations import (
     ConsensusActor,
-    ConsensusCoordinator,
     ConsensusInnovationsAlgorithm,
     ConsensusMessage,
-    ConsensusReport,
-    ConsensusResult,
-    ConsensusStart,
     power_step,
 )
 
@@ -244,6 +240,9 @@ from .algorithm.heuristic.cohda.core import (
     result as cohda_result,
 )
 from .algorithm.heuristic.cohda.decider import LocalSearchDecider
+
+# Run protocol of the peer algorithms (2026-11-30 D-281)
+from .algorithm.peer import PeerCoordinator, PeerReport, PeerResult, PeerStart
 from .carrier.core import Carrier, EventWithValue
 from .carrier.simple import (
     ActorContainer,
@@ -331,12 +330,12 @@ __all__ = [
     "create_sharing_admm_coordinator",
     # Consensus
     "ConsensusActor",
-    "ConsensusCoordinator",
+    "PeerCoordinator",
     "ConsensusInnovationsAlgorithm",
     "ConsensusMessage",
-    "ConsensusReport",
-    "ConsensusResult",
-    "ConsensusStart",
+    "PeerReport",
+    "PeerResult",
+    "PeerStart",
     # DEED-ADMM
     "DEEDADMMAlgorithm",
     "DEEDMessage",

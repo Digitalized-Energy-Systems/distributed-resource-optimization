@@ -22,10 +22,10 @@ from mango.express.topology import AGENT_NODE_KEY  # noqa: E402
 from mango.simulation.communication import PackageResult  # noqa: E402
 
 from distributed_resource_optimization import (  # noqa: E402
-    ConsensusCoordinator,
     DiffusionActor,
     DiffusionAlgorithm,
     DiffusionMessage,
+    PeerCoordinator,
 )
 from distributed_resource_optimization.algorithm.firstorder.diffusion import (  # noqa: E402
     diffusion as module,
@@ -110,7 +110,7 @@ async def run(max_iter=4000, step=0.01, step_is=0.0, loss=0.0, timeout=None, edg
             agent_composed_of(DistributedOptimizationRole(algos[aid], routes=routes[aid])),
             suggested_aid=aid,
         )
-    coordinator = ConsensusCoordinator([a.addr for a in agents.values()], (), start_latency=0.03)
+    coordinator = PeerCoordinator([a.addr for a in agents.values()], (), start_latency=0.03)
     agents["c"] = world.register(
         agent_composed_of(CoordinatorRole(coordinator, routes=routes["c"])), suggested_aid="c"
     )

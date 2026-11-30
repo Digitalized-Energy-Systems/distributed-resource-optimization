@@ -23,14 +23,14 @@ from mango.simulation.communication import PackageResult  # noqa: E402
 
 from distributed_resource_optimization import (  # noqa: E402
     ConsensusActor,
-    ConsensusCoordinator,
     ConsensusInnovationsAlgorithm,
+    PeerCoordinator,
     power_step,
 )
 from distributed_resource_optimization.algorithm.firstorder.consensus.innovations import (  # noqa: E402
     ConsensusMessage,
-    ConsensusReport,
 )
+from distributed_resource_optimization.algorithm.peer import PeerReport  # noqa: E402
 from distributed_resource_optimization.carrier.mango_carrier import (  # noqa: E402
     CoordinatorRole,
     DistributedOptimizationRole,
@@ -127,7 +127,7 @@ async def run(
         )
         for aid, algo in algos.items()
     }
-    coordinator = ConsensusCoordinator(
+    coordinator = PeerCoordinator(
         [a.addr for a in agents.values()],
         np.zeros(2),
         settle_s=settle_s,
@@ -221,9 +221,9 @@ class _Clock:
 async def test_settle_ignores_a_stale_converged_snapshot():
     # far agent a flips back to "not converged", but near agent b's "converged" report arrives
     # first (multi-hop delays): the coordinator must not stop on that stale snapshot
-    clock, coord = _Clock(), ConsensusCoordinator(["a", "b"], np.zeros(1), settle_s=1.0)
+    clock, coord = _Clock(), PeerCoordinator(["a", "b"], np.zeros(1), settle_s=1.0)
     coord._finished = asyncio.get_running_loop().create_future()
-    report = lambda who, ok, k: coord.on_exchange_message(clock, ConsensusReport(who, ok, k), {})  # noqa: E731
+    report = lambda who, ok, k: coord.on_exchange_message(clock, PeerReport(who, ok, k), {})  # noqa: E731
     await report("a", True, 10)
     await report("b", True, 11)  # all converged → settle starts, no stop yet
     assert not coord._finished.done()

@@ -98,18 +98,18 @@ def test_control_messages_are_marked_and_unwrapped():
 
     from distributed_resource_optimization import (
         ConsensusMessage,
-        ConsensusReport,
-        ConsensusStart,
         ControlMessage,
         OptimizationFinishedMessage,
+        PeerReport,
+        PeerStart,
         StartCoordinatedDistributedOptimization,
         unwrap,
     )
     from distributed_resource_optimization.carrier.mango_carrier import _Routed
 
     control = [
-        ConsensusStart(np.zeros(1), [], None),
-        ConsensusReport(None, True, 1),
+        PeerStart(np.zeros(1), [], None),
+        PeerReport(None, True, 1),
         StartCoordinatedDistributedOptimization(None),
         OptimizationFinishedMessage(None),
     ]

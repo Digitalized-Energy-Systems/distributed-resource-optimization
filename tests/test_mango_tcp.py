@@ -16,9 +16,9 @@ from mango import activate, agent_composed_of, create_tcp_container, graph_topol
 from mango.express.topology import AGENT_NODE_KEY  # noqa: E402
 
 from distributed_resource_optimization import (  # noqa: E402
-    ConsensusCoordinator,
     ConsensusInnovationsAlgorithm,
-    ConsensusStart,
+    PeerCoordinator,
+    PeerStart,
     json_codec,
     power_step,
 )
@@ -47,11 +47,11 @@ def test_json_codec_round_trip():
 
     codec = json_codec()
     a = AgentAddress(("127.0.0.1", 5555), "p0")
-    start = ConsensusStart(np.array([1.5, -2.0]), [a], a, 0.25)
+    start = PeerStart(np.array([1.5, -2.0]), [a], a, 0.25)
     back = codec.decode(codec.encode(start))
     assert back.participants[0] == a and hash(back.coordinator) == hash(a)
-    np.testing.assert_array_equal(back.lam, start.lam)
-    assert back.lam.dtype == np.float64 and back.t0 == 0.25
+    np.testing.assert_array_equal(back.data, start.data)
+    assert back.data.dtype == np.float64 and back.t0 == 0.25
 
 
 async def test_consensus_over_tcp_containers():
@@ -80,7 +80,7 @@ async def test_consensus_over_tcp_containers():
         )
         for aid, algo in algos.items()
     }
-    coordinator = ConsensusCoordinator([a.addr for a in agents.values()], np.zeros(2))
+    coordinator = PeerCoordinator([a.addr for a in agents.values()], np.zeros(2))
     addresses = {aid: agent.addr for aid, agent in agents.items()}
     role = CoordinatorRole(coordinator, routes=routes["c"], addresses=addresses)
     agents["c"] = containers[0].register(agent_composed_of(role), suggested_aid="c")

@@ -34,7 +34,7 @@ Perron vector), so one step :math:`\mu` serves all participants (eq. 13). Per ro
 Stop and protocol
 -----------------
 
-A :class:`~distributed_resource_optimization.ConsensusCoordinator` (``lam0 = ()``) starts the run
+A :class:`~distributed_resource_optimization.PeerCoordinator` (``data = ()``) starts the run
 and ends it once every participant reports ``max_iter``; there is no convergence stop (the
 algorithm repeats for :math:`i = 0, 1, \dots`).
 

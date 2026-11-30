@@ -40,8 +40,8 @@ iteration :math:`k`:
 Stop and protocol
 -----------------
 
-Started and stopped by a :class:`~distributed_resource_optimization.ConsensusCoordinator` (its
-``lam0`` is :math:`\lambda_{i,0}`), with the consensus start / report messages. A participant is
+Started and stopped by a :class:`~distributed_resource_optimization.PeerCoordinator` (its
+``data`` is :math:`\lambda_{i,0}`), with the peer start / report messages. A participant is
 *converged* when :math:`\|\xi_i\|_2 \le \sqrt{T}\,\varepsilon_{abs} + \varepsilon_{rel}\|x_i\|_2`
 (primal, :math:`\xi \to 0`) and its participant's
 :meth:`~distributed_resource_optimization.DEEDParticipant.converged` (the dual check on
