@@ -2,6 +2,8 @@
 
 Part of the energy scheduling benchmark workspace (`~/development/esb`, see its `CLAUDE.md` for
 goal, rules and plan). Branch `restructuring`. Never `git push` unless Jonas asks.
+Never commit or push in the workspace's Overleaf paper repo
+(`~/development/esb/docs/paper/6aeb07ad93f2e4b33c762337/`) without asking Jonas first (D-317).
 Whenever new code is written here, first invoke the ponytail skill (`ponytail:ponytail`, level full)
 — smallest change that fully solves it.
 
