@@ -97,8 +97,10 @@ class _LoseExchange(SimpleCommunicationSimulation):
         return result
 
 
-async def run(max_iter, loss=0.0, round_timeout=None, eps_abs=1e-7, eps_rel=1e-6):
-    graph = nx.Graph(IRREGULAR)
+async def run(
+    max_iter, loss=0.0, round_timeout=None, eps_abs=1e-7, eps_rel=1e-6, n=4, edges=IRREGULAR
+):
+    graph = nx.Graph(edges)
     routes = next_hops(graph)
     finished = []
     algos = {
@@ -112,7 +114,7 @@ async def run(max_iter, loss=0.0, round_timeout=None, eps_abs=1e-7, eps_rel=1e-6
             max_iter=max_iter,
             round_timeout=round_timeout,
         )
-        for j in range(4)
+        for j in range(n)
     }
     world = create_world(start_time=0.0, communication_sim=_LoseExchange(loss))
     agents = {
@@ -150,6 +152,13 @@ async def test_converges_to_exact_optimum_and_stops():
         )
     total = sum(algo.participant.x_hat for algo in algos.values())
     np.testing.assert_allclose(total, D.sum(axis=0), atol=1e-4)
+
+
+async def test_one_bus_stops_alone_at_its_own_demand():
+    # 2026-12-01 D-328 (audit fix 5): no peers — its own stop check is the global one
+    result, algos, finished = await run(max_iter=20_000, n=1, edges=[("c", "p0")])
+    assert result.stop_reason == "converged" and len(finished) == 1 and finished[0] < 20_000
+    np.testing.assert_allclose(algos["p0"].participant.x_hat, D[0], atol=1e-4)
 
 
 async def test_tracker_conserves_the_coupling_sum():
