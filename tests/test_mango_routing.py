@@ -118,3 +118,40 @@ def test_control_messages_are_marked_and_unwrapped():
     assert not isinstance(lam, ControlMessage)
     a = AgentAddress("c", "a")
     assert unwrap(_Routed(control[0], a, a)) is control[0] and unwrap(lam) is lam
+
+
+async def test_leader_mid_chain_relays_once():
+    # 2026-12-01 D-318: an agent with both roles in the middle of a route relays a message once
+    class Recorder:
+        def __init__(self):
+            self.got = []
+
+        async def on_exchange_message(self, carrier, message_data, meta):
+            self.got.append(message_data)
+
+    chain = nx.path_graph(["a", "L", "b"])
+    routes = next_hops(chain)
+    recorders = {aid: Recorder() for aid in chain}
+    roles = {
+        aid: [DistributedOptimizationRole(r, routes=routes[aid])] for aid, r in recorders.items()
+    }
+    roles["L"].insert(0, CoordinatorRole(None, routes=routes["L"]))  # coordinator first, as in ESB
+
+    world = create_world(
+        start_time=0.0, communication_sim=SimpleCommunicationSimulation(default_delay_s=1.0)
+    )
+    agents = {
+        aid: world.register(agent_composed_of(*rs), suggested_aid=aid) for aid, rs in roles.items()
+    }
+    topo = graph_topology(chain)
+    for aid, agent in agents.items():
+        topo.graph.nodes[aid][AGENT_NODE_KEY].add(agent)
+    topo.inject()
+
+    async with world:
+        roles["a"][0]._carrier.send_to_other("hello", agents["b"].addr)
+        for _ in range(20):
+            await world.step(DISCRETE_EVENT)
+
+    assert recorders["b"].got == ["hello"]
+    assert recorders["L"].got == []

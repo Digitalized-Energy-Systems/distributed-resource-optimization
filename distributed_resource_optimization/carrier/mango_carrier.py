@@ -279,8 +279,6 @@ class MangoCarrier(Carrier):
         """Relay *envelope* to the next hop, or, if it is for this agent, return
         ``(content, meta)`` with the original sender in *meta* (None if it was a
         tracked reply, handed to mango's reply dispatch like a direct one)."""
-        # shortcut: an agent hosting both a CoordinatorRole and a DistributedOptimizationRole relays
-        # a passing envelope twice; give relay duty to one role when such a setup is needed.
         context = self._parent.context
         if envelope.receiver.aid != context.addr.aid:
 
@@ -477,6 +475,11 @@ class CoordinatorRole(Role):
 
     @on_message(_Routed)
     def _handle_routed(self, content: _Routed, meta: dict) -> None:
+        # 2026-12-01 D-318: the agent's DistributedOptimizationRole relays it (else sent twice)
+        if content.receiver.aid != self.context.addr.aid and self.context.get_role(
+            DistributedOptimizationRole
+        ):
+            return
         delivered = self._carrier._on_routed(content, meta)
         if delivered is not None:
             inner, inner_meta = delivered
