@@ -80,7 +80,7 @@ The consensus form (:math:`z = \\bar x + \\bar u`,
 :math:`u_i \\leftarrow u_i + x_i - z`) has a fixed point requiring
 :math:`x_i = z` for every CP — i.e. every :math:`r_i c_i` on the same
 ray — so it works only for parallel capacity vectors and collapses to
-:math:`r = 0` for mixed-direction caps (P2H + CHP, mixed efficiencies).
+:math:`r = 0` for mixed-direction caps (converters of both directions, mixed efficiencies).
 Sum-sharing has no such requirement: the only cross-CP coupling is the
 scalar :math:`\\sum_i r_i c_i + \\sigma \\le B - \\theta` per
 ``(sector, step)``, and convergence follows from Boyd §7.3 regardless
@@ -214,12 +214,12 @@ def solve_cp_distributed_lexicographic_cascade(
         :math:`\\rho` adjustment (Boyd's ``mu``; default 10).
     :param rho_tau: Multiplicative :math:`\\rho` step (Boyd's
         ``tau^{incr} = tau^{decr}``; default 2).
-    :param normalize: Divide the round's MW data by
+    :param normalize: Divide the round's quantity data by
         :func:`~.kernel._characteristic_scale` before solving and scale the
         served :math:`\\sigma` back afterwards. ``rho``, ``inner_abs_tol`` and
-        both residuals are absolute constants in MW, so without this the
-        returned ``r`` depends on the grid's magnitude even though the problem
-        is homogeneous in it. On an LV feeder every residual is below a
+        both residuals are absolute constants in the quantity's unit, so without this the
+        returned ``r`` depends on the network's magnitude even though the problem
+        is homogeneous in it. On a small network every residual is below a
         ``1e-3`` tolerance from the first iteration and the cascade returns its
         ``r = 0`` initialisation with ``converged=True``; measured across six
         decades of scaling, ``normalize=True`` holds ``r`` fixed to ten digits
@@ -227,7 +227,7 @@ def solve_cp_distributed_lexicographic_cascade(
         Default ``False`` for backwards compatibility.
     :param r_regularization_relative: Read ``r_regularization`` as a
         dimensionless multiple of each CP's own :math:`\\|c_i\\|^2` rather than
-        as an absolute MW\\ :sup:`2` weight; see
+        as an absolute squared-unit weight; see
         :func:`~.kernel._local_regularization`. Only bites when
         ``minimize_usage`` is set, since otherwise :math:`\\alpha` cancels at
         the fixed point. Default ``False``.
@@ -427,7 +427,7 @@ def solve_cp_distributed_lexicographic_cascade(
     converged = bool(all(per_round_converged))
     total_iters = int(sum(per_round_iters))
 
-    # r is dimensionless and comes back untouched; every other output is MW and
+    # r is dimensionless and comes back untouched; every other output is a quantity and
     # has to leave the normalised frame the solve ran in.
     factor_by_cp: dict[str, np.ndarray] = {c.cp_id: r_curr[i].copy() for i, c in enumerate(cps)}
     served_by_sector_tier = {

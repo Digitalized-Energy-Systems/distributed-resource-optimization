@@ -16,14 +16,14 @@ import numpy as np
 
 
 def _characteristic_scale(demands: Iterable[Any]) -> float:
-    """Characteristic MW magnitude of one cascade round.
+    """Characteristic magnitude (in the quantity's unit) of one cascade round.
 
     Every quantity the kernel compares against an absolute constant --
-    ``inner_abs_tol``, ``rho``, both residuals -- carries MW, while ``r`` is
+    ``inner_abs_tol``, ``rho``, both residuals -- carries the quantity's unit, while ``r`` is
     dimensionless and the coupling constraint
     :math:`\\sigma + \\sum_i r_i c_i \\le B - \\theta` is homogeneous.  The
     optimal ``r`` is therefore invariant under a uniform rescaling of the data,
-    but the *solver* is not: on an LV feeder every residual sits below a
+    but the *solver* is not: on a small network every residual sits below a
     ``1e-3`` tolerance from the first iteration, so the loop stops before ``r``
     has moved.  Dividing the round's data by this scale puts those constants on
     O(1) numbers and restores the invariance.
@@ -50,8 +50,8 @@ def _local_regularization(alpha: float, relative: bool, cap_norm_sq: float) -> f
     """Effective ridge weight :math:`\\alpha` for one CP's ``r``-projection.
 
     The projection denominator is :math:`\\rho\\|c_i\\|^2 + \\alpha`, so
-    :math:`\\alpha` carries MW\\ :sup:`2`.  Held absolute it swamps
-    :math:`\\rho\\|c_i\\|^2` whenever the CP is small -- 7300x for a 3.6 kW LV
+    :math:`\\alpha` carries the squared unit.  Held absolute it swamps
+    :math:`\\rho\\|c_i\\|^2` whenever the CP is small -- 7300x for a capacity-3.6e-3
     converter -- which shrinks the step to a fraction of its proper length.
     ``relative`` reads ``alpha`` as a dimensionless multiple of the CP's *own*
     :math:`\\|c_i\\|^2`, which is scale-free and needs no knowledge of any
