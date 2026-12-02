@@ -500,6 +500,11 @@ class CoordinatorRole(Role):
         if handler is not None:
             self.context.schedule_instant_task(handler(self._carrier, content, meta))
 
+    @property
+    def done(self) -> bool:
+        """Whether the run has ended and its finish messages are sent (2026-12-02 D-335)."""
+        return self._done_future is not None and self._done_future.done()
+
     async def wait_done(self) -> Any:
         """Await the completion of the optimization run.
 
