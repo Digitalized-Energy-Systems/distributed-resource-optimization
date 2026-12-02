@@ -7,8 +7,7 @@ report, the round-0 time); participants report flips of their converged flag and
 ``settle_s``) or all are done, with a :class:`PeerResult` inside the carrier's finish message.
 """
 
-# 2026-11-30 D-281: moved out of consensus (was PeerStart / PeerReport / PeerResult /
-# PeerCoordinator) — every peer algorithm uses it; exchange ADMM's coordinator stops itself
+# 2026-11-30 D-281: shared by every peer algorithm; exchange ADMM's coordinator stops itself
 # 2026-12-02 D-337: the participants' round loop (_advance, _deadlines, _report, _stop) stays a
 # copy in each algorithm (D-166 kept; audit fix 9 offered a shared mixin)
 

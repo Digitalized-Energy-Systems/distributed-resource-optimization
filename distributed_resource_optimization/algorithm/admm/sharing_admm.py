@@ -158,7 +158,7 @@ class ADMMSharingGlobalActor(ADMMGlobalActor):
         return -x[i] + x_avg - z + u
 
     # 2026-11-13 Q-E5 (D-121): Boyd et al. 2011 eq. 3.12 for the sharing form (§7.3) with the
-    # stacked z_i = x_i - x̄ + z̄: ||r|| = √N·||x̄ - z̄||, s_i = ρ(z_i - z_i_old); was a max-norm
+    # stacked z_i = x_i - x̄ + z̄: ||r|| = √N·||x̄ - z̄||, s_i = ρ(z_i - z_i_old)
     def primal_residual(self, x: list[np.ndarray], z: np.ndarray) -> float:
         return float(np.sqrt(len(x)) * np.linalg.norm(sum(x) / len(x) - z))
 

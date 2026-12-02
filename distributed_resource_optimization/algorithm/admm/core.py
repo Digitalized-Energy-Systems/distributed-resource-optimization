@@ -347,7 +347,7 @@ class ADMMGenericCoordinator(Coordinator):
             if replies and all(reply is None for reply in replies):
                 stop = False  # nothing arrived: at the flat start r = s = 0 would "converge"
             if stop is None:
-                # 2026-11-13 Q-E5 (D-121): eq. 3.12 with 2-norms (was max-norms)
+                # 2026-11-13 Q-E5 (D-121): eq. 3.12 with 2-norms
                 primal_scale, dual_scale = actor.eps_scales(x, z, u, rho)
                 eps_pri = np.sqrt(m * n) * self.abs_tol + self.rel_tol * primal_scale
                 eps_dual = np.sqrt(m * n) * self.abs_tol + self.rel_tol * dual_scale
