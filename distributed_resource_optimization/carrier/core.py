@@ -1,22 +1,10 @@
-"""Abstract carrier interface and EventWithValue helper."""
+"""Abstract carrier interface."""
 
 from __future__ import annotations
 
 import asyncio
 from abc import ABC, abstractmethod
 from typing import Any
-
-
-class EventWithValue:
-    """Pairs an asyncio.Event with the value it will carry once set."""
-
-    def __init__(self) -> None:
-        self.event: asyncio.Event = asyncio.Event()
-        self.value: Any = None
-
-    async def wait(self) -> Any:
-        await self.event.wait()
-        return self.value
 
 
 class Carrier(ABC):
@@ -113,14 +101,12 @@ class Carrier(ABC):
         """
         return asyncio.ensure_future(coroutine)
 
-    async def wait_for(self, awaitable: asyncio.Future | EventWithValue) -> Any:
-        """Await *awaitable*, unwrapping an :class:`EventWithValue` if needed.
+    async def wait_for(self, awaitable: asyncio.Future) -> Any:
+        """Await *awaitable*.
 
         The carrier's park point: a simulation-backed carrier marks the
         calling driver idle for the duration of the wait.
         """
-        if isinstance(awaitable, EventWithValue):
-            return await awaitable.wait()
         return await awaitable
 
     async def gather(self, *awaitables: Any, deadline: float | None = None) -> list[Any]:

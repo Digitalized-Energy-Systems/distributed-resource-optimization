@@ -243,7 +243,7 @@ from .algorithm.heuristic.cohda.decider import LocalSearchDecider
 
 # Run protocol of the peer algorithms (2026-11-30 D-281)
 from .algorithm.peer import PeerCoordinator, PeerReport, PeerResult, PeerStart
-from .carrier.core import Carrier, EventWithValue
+from .carrier.core import Carrier
 from .carrier.simple import (
     ActorContainer,
     SimpleCarrier,
@@ -273,7 +273,6 @@ except ImportError:  # pragma: no cover
 __all__ = [
     # Carrier
     "Carrier",
-    "EventWithValue",
     "ActorContainer",
     "SimpleCarrier",
     "cid",
