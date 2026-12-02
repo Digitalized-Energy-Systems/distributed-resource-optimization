@@ -179,6 +179,15 @@ async def test_peers_through_a_relay_and_a_participant_alone():
     assert abs(Unit(a[0], b[0]).gradient(x0) - Unit(a[2], b[2]).gradient(x2)) < 1e-6  # eq. (8)
 
 
+async def test_a_participant_alone_projects_its_start():
+    # 2026-12-02 D-351: W's row 0, so eq. (16) is x ← P(x) once: a start above the limit ends on it
+    actors = {"p0": Unit(0.05, 5.0)}
+    _, algos, finished = await run(
+        [], actors, lambda shares: {p: np.array([60.0]) for p in shares}, peers={"p0": []}
+    )
+    assert finished["p0"] == 0 and algos["p0"].x[0] == X_MAX
+
+
 async def test_lossy_rounds_end_by_deadline():
     # a missing ∇F_j counts as the own gradient that round (D-240 rule): the run ends at max_iter;
     # one-directional losses break eq. (10)'s symmetry, so Σx drifts (a result, D-079)

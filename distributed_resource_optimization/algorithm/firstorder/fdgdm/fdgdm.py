@@ -135,9 +135,11 @@ class FDGDMAlgorithm(DistributedAlgorithm):
             )
             self._du = len(self._peers) * self.curvature
             self.x = np.asarray(self.actor.start(message_data.data), dtype=float)
+            if not self._peers:  # 2026-12-02 D-351: eq. (16) with W's row 0 is x ← P(x), once
+                self.x = np.asarray(self.actor.project(self.x), dtype=float)
             self._grad = np.asarray(self.actor.gradient(self.x), dtype=float)
             if not self._peers:
-                # alone: its row of W is 0 (eq. 15), x never moves — converged and done at once
+                # alone: its row of W is 0 (eq. 15), x never moves again — converged and done at once
                 self._report(carrier, True, done=True)
                 self._stop(carrier)
                 return
