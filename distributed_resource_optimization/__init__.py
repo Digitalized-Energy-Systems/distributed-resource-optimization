@@ -19,6 +19,8 @@ Algorithms
   Σ J_k (Yuan et al. 2019, Algorithm 1).
 * **FDGDM** — fast distributed gradient descent: neighbours swap gradients with weights from
   their degree and curvature bound, so the coupled sum stays at its start (Bai et al. 2022).
+* **DPD-TV** — distributed primal decomposition: each participant solves its relaxed local
+  problem at an allocation y_i and neighbours move y by their multipliers (Camisa et al. 2021).
 
 Carriers
 --------
@@ -188,6 +190,9 @@ from .algorithm.firstorder.diffusion.diffusion import (
     DiffusionMessage,
 )
 
+# DPD-TV
+from .algorithm.firstorder.dpd_tv.dpd_tv import DPDTVActor, DPDTVAlgorithm, DPDTVMessage
+
 # Exact diffusion
 from .algorithm.firstorder.exact_diffusion.exact_diffusion import (
     ExactDiffusionActor,
@@ -348,6 +353,10 @@ __all__ = [
     "ExactDiffusionActor",
     "ExactDiffusionAlgorithm",
     "ExactDiffusionMessage",
+    # DPD-TV
+    "DPDTVActor",
+    "DPDTVAlgorithm",
+    "DPDTVMessage",
     # FDGDM
     "FDGDMActor",
     "FDGDMAlgorithm",
