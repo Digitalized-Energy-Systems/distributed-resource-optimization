@@ -83,12 +83,6 @@ class SimpleCarrier(Carrier):
         else:
             await target.actor.on_exchange_message(target, content, meta)
 
-    def _task_done(self, task: asyncio.Task) -> None:
-        """Callback invoked when a dispatch task finishes."""
-        self.container.active_tasks -= 1
-        if self.container.active_tasks == 0:
-            self.container.done_event.set()
-
     # ------------------------------------------------------------------
     # Carrier interface
     # ------------------------------------------------------------------
