@@ -125,6 +125,15 @@ Algorithms
 
       :doc:`algorithms/fdgdm`
 
+   .. grid-item-card::
+      :shadow: sm
+
+      **DPD-TV**
+      ^^^
+      Distributed primal decomposition: local allocations moved by neighbours' multipliers (Camisa et al. 2021).
+
+      :doc:`algorithms/dpd_tv`
+
 ----
 
 Quick look
@@ -241,6 +250,7 @@ Where to go next
    algorithms/consensus
    algorithms/deed_admm
    algorithms/diffusion
+   algorithms/dpd_tv
    algorithms/exact_diffusion
    algorithms/fdgdm
 
