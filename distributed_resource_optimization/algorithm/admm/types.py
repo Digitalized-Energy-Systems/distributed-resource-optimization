@@ -56,11 +56,11 @@ class CPAdmmResult:
 
     :param factor_by_cp: ``cp_id -> length-H regulation factor in [0, 1]``.
     :param served_by_sector_tier: ``sector -> tier -> length-H served quantity``.
-    :param iterations: Number of ADMM iterations executed.
-    :param primal_residual: Final primal residual ``||x - z||``.
-    :param dual_residual: Final dual residual ``rho * ||z - z_prev||``.
-    :param converged: ``True`` if the per-step damped factor move fell
-        below ``abs_tol`` before ``max_iters``.
+    :param iterations: Number of ADMM iterations executed, summed over the tier rounds.
+    :param primal_residual: Final primal residual of the last tier round.
+    :param dual_residual: Final dual residual of the last tier round.
+    :param converged: ``True`` if every tier round got its residuals and factor move
+        below ``abs_tol`` within ``max_iters`` iterations.
     :param history: Optional per-iteration diagnostics when the kernel
         was invoked with ``record_history=True``.
     """

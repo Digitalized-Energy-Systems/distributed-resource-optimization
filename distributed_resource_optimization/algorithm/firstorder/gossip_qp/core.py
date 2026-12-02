@@ -4,14 +4,15 @@ A fully distributed algorithm that solves the priority-weighted QP
 
 .. math::
 
-    \\min_{\\delta} \\;\\sum_i \\frac{1}{2 a_i}\\,\\delta_i^2
+    \\min_{\\delta} \\;\\sum_i \\frac{1}{2 a_i}\\,\\delta_i^2 + b_i\\,\\delta_i
     \\quad \\text{s.t.} \\quad \\sum_i \\delta_i = T,
                              \\;\\; \\delta_i \\in [\\underline{\\delta}_i,
                                                    \\overline{\\delta}_i]
 
 via a primal-dual gossip with a single shared dual variable
 ``lambda``.  At the unconstrained KKT optimum
-``lambda* = T / sum(a_j)`` and ``delta_i* = a_i * lambda*``.
+``lambda* = (T + sum(a_j * b_j)) / sum(a_j)`` and
+``delta_i* = a_i * (lambda* - b_i)``.
 
 Mechanism
 ---------
@@ -19,7 +20,7 @@ Mechanism
 A single *token* (:class:`GossipQPMessage`) circulates in a
 deterministic, hash-driven order. On each receive the holder:
 
-* **Primal (closed form)**: ``delta_i = clamp(a_i * lambda, dmin_i, dmax_i)``.
+* **Primal (closed form)**: ``delta_i = clamp(a_i * (lambda - b_i), dmin_i, dmax_i)``.
 * **Ledger merge**: records its own entry; peer entries with a higher
   counter overwrite local copies (defends against double-counting in
   cyclic forwarding graphs).
@@ -29,10 +30,20 @@ deterministic, hash-driven order. On each receive the holder:
 * **Forward** to one next-hop chosen by SHA of ``(negotiation_id,
   counter)`` so concurrent originators route identically.
 
-Terminates when ``|T - sum(delta_j)|`` falls below
-``termination_tolerance`` or the hop counter exceeds ``max_hops``; an
+Converges once the token has visited every participant (the ledger holds
+every neighbour of every holder) and ``|T - sum(delta_j)|`` falls below
+``termination_tolerance``; gives up when the hop counter exceeds ``max_hops``; an
 optional rolling gap-window stall detector abandons early on no
 movement.
+
+Round outcome: the participant that ends the round floods a
+:class:`GossipQPFinished` (each participant forwards it once), so every
+participant of a connected topology ends the round with ``finished``,
+``terminal`` (the reason) and ``delta`` equal to its entry in the final
+ledger, ``0`` if the token never reached it. ``sum(delta)`` is the ledger
+total: the target within ``termination_tolerance`` when ``"converged"``,
+``target - residual`` otherwise. Every address ``carrier.others`` returns
+must be a participant: the token and the finish message go to any neighbour.
 
 Byzantine robustness: each ledger entry is clipped to
 ``byzantine_cap_multiple * max(|T|, 1)`` on merge (default ``5.0``,
@@ -86,7 +97,9 @@ class LedgerEntry:
     """Per-participant entry in the gossip ledger.
 
     :param delta: Participant's committed primal value.
-    :param counter: Monotone counter at which *delta* was set.
+    :param counter: Monotone counter at which *delta* was set; ``0`` marks a
+        neighbour the token has not visited yet (placeholder with zero
+        *delta* and *weight*).
     :param weight: Per-participant responsiveness ``a_i`` (priority
         weight); used by every holder to estimate ``sum(a_j)`` for the
         dual normaliser.
@@ -117,6 +130,8 @@ class GossipQPMessage(OptimizationMessage):
     :param initial: ``True`` for the kick-off message sent by the
         originator; receivers (re-)initialise their local state on
         seeing it.
+    :param round_number: Orders the rounds: each start numbers its round one above the
+        newest its originator has joined, and a participant drops messages of older rounds.
     """
 
     negotiation_id: str
@@ -125,27 +140,34 @@ class GossipQPMessage(OptimizationMessage):
     memory: dict[str, LedgerEntry]
     dual_lambda: float
     initial: bool = False
+    round_number: int = 0
 
 
 @dataclass
 class GossipQPFinished(OptimizationMessage):
-    """Broadcast announcing the terminal of a gossip round.
+    """Flooded announcement of the terminal of a gossip round.
 
     Sent by whichever participant first detects convergence,
-    max-hops, or stall.  Receivers mark themselves finished and the
-    originator fires its :attr:`GossipQPAlgorithm.finish_callback`.
+    max-hops, or stall, and forwarded by every participant the first time
+    it sees it.  Receivers mark themselves finished (one the token never
+    reached joins the round with ``delta = 0``) and the originator fires
+    its :attr:`GossipQPAlgorithm.finish_callback`.
 
     :param negotiation_id: Identifier of the round being terminated.
     :param terminal: One of ``"converged"``, ``"max_hops"``,
         ``"stalled"``.
     :param memory: Final ledger snapshot.
     :param dual_lambda: Final dual variable.
+    :param target: The round's target ``T``.
+    :param round_number: The round's number (see :class:`GossipQPMessage`).
     """
 
     negotiation_id: str
     terminal: str
     memory: dict[str, LedgerEntry]
     dual_lambda: float
+    target: float = 0.0
+    round_number: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -162,14 +184,17 @@ class GossipQPAlgorithm(DistributedAlgorithm):
         earlier, which is the correct waterfall behaviour.
     :param dmin: Lower bound on this participant's ``delta``.
     :param dmax: Upper bound on this participant's ``delta``.
+    :param b: Linear cost coefficient ``b_i`` (marginal cost at ``delta = 0``);
+        the local cost is ``delta**2 / (2 * a) + b * delta``.
     :param convergence_rate: Robbins-Monro step ``gamma_s``.
     :param step_decay_k0: ``k0`` in the diminishing step
         ``gamma_k = gamma_s / (1 + k / k0)``.  Satisfies
         ``sum gamma_k = inf`` and ``sum gamma_k^2 < inf`` so the
         dynamics converge almost surely under bounded noise.
     :param max_hops: Cap on the token's hop count.
-    :param termination_tolerance: Originator declares convergence
-        once ``|T - sum(delta)| < termination_tolerance``.
+    :param termination_tolerance: A holder declares convergence once the
+        token has visited every participant and
+        ``|T - sum(delta)| <= termination_tolerance``.
     :param byzantine_cap_multiple: Per-entry magnitude cap as a
         multiple of ``max(|T|, 1)``.  Set to ``inf`` to disable.
     :param stall_window: When ``> 0``, the originator declares stall
@@ -187,6 +212,7 @@ class GossipQPAlgorithm(DistributedAlgorithm):
         a: float,
         dmin: float,
         dmax: float,
+        b: float = 0.0,
         *,
         convergence_rate: float = 0.5,
         step_decay_k0: int = 20,
@@ -204,6 +230,7 @@ class GossipQPAlgorithm(DistributedAlgorithm):
         self.a = float(a)
         self.dmin = float(dmin)
         self.dmax = float(dmax)
+        self.b = float(b)
         self.convergence_rate = float(convergence_rate)
         self.step_decay_k0 = max(1, int(step_decay_k0))
         self.max_hops = int(max_hops)
@@ -215,11 +242,13 @@ class GossipQPAlgorithm(DistributedAlgorithm):
 
         self.delta: float = 0.0
         self.negotiation_id: str | None = None
+        self.round_number = 0
         self.is_originator: bool = False
         self.target: float = 0.0
         self.memory: dict[str, LedgerEntry] = {}
         self.dual_lambda: float = 0.0
         self.finished: bool = False
+        self.terminal: str | None = None
         self._gap_window: list[float] = []
 
     # ------------------------------------------------------------------
@@ -244,19 +273,37 @@ class GossipQPAlgorithm(DistributedAlgorithm):
         return self.convergence_rate / (1.0 + max(0, counter) / self.step_decay_k0)
 
     def _primal(self) -> float:
-        return max(self.dmin, min(self.dmax, self.a * self.dual_lambda))
+        return max(self.dmin, min(self.dmax, self.a * (self.dual_lambda - self.b)))
 
     def _self_key(self, carrier: "Carrier") -> str:
         return str(carrier.get_address())
 
     def _initial_lambda(self, target: float, n_neighbours: int) -> float:
-        """Seed ``lambda_0 = T / ((n_neighbours + 1) * a_self)`` so the
-        originator's first ``delta`` targets its fair share
-        ``T / (n_neighbours + 1)``. Clamped to ``|T|`` against
-        pathological weights injecting an unbounded first step."""
+        """Seed ``lambda_0 = T / ((n_neighbours + 1) * a_self) + b_self`` so
+        the originator's first ``delta`` targets its fair share
+        ``T / (n_neighbours + 1)``. The share term is clamped to ``|T|``
+        against pathological weights injecting an unbounded first step."""
         n_seed = max(2, n_neighbours + 1)
         lam = target / (n_seed * self.a)
-        return max(-abs(target), min(abs(target), lam))
+        return max(-abs(target), min(abs(target), lam)) + self.b
+
+    def _join(
+        self,
+        negotiation_id: str,
+        target: float,
+        *,
+        originator: bool = False,
+        round_number: int = 0,
+    ) -> None:
+        self.negotiation_id = negotiation_id
+        self.round_number = round_number
+        self.target = float(target)
+        self.is_originator = originator
+        self.memory = {}
+        self.delta = 0.0
+        self.finished = False
+        self.terminal = None
+        self._gap_window = []
 
     def _merge(self, incoming: dict[str, LedgerEntry]) -> None:
         cap_byz = self.byzantine_cap_multiple * max(abs(self.target), 1.0)
@@ -303,16 +350,18 @@ class GossipQPAlgorithm(DistributedAlgorithm):
             terminal=terminal,
             memory={k: LedgerEntry(**vars(v)) for k, v in self.memory.items()},
             dual_lambda=self.dual_lambda,
+            target=self.target,
+            round_number=self.round_number,
         )
         for addr in carrier.others(self._self_key(carrier)):
             carrier.send_to_other(snapshot, addr)
 
-    def _finish(self, carrier: "Carrier", terminal: str, *, broadcast: bool = True) -> None:
+    def _finish(self, carrier: "Carrier", terminal: str) -> None:
         if self.finished:
             return
         self.finished = True
-        if broadcast:
-            self._broadcast_finished(carrier, terminal)
+        self.terminal = terminal
+        self._broadcast_finished(carrier, terminal)
         if self.finish_callback is not None and self.is_originator:
             self.finish_callback(self, carrier, terminal)
 
@@ -322,15 +371,27 @@ class GossipQPAlgorithm(DistributedAlgorithm):
         message_data: Any,
         meta: Any,
     ) -> None:
+        if message_data.round_number < self.round_number:
+            return  # a later round has replaced it, e.g. a finish overtaken under uneven delays
         if isinstance(message_data, GossipQPFinished):
             if self.negotiation_id != message_data.negotiation_id:
+                self._join(
+                    message_data.negotiation_id,
+                    message_data.target,
+                    round_number=message_data.round_number,
+                )
+            elif self.finished:
                 return
             self._merge(message_data.memory)
             self.dual_lambda = float(message_data.dual_lambda)
-            self._finish(carrier, message_data.terminal, broadcast=False)
+            self._finish(carrier, message_data.terminal)
             return
 
-        if self.finished and not message_data.initial:
+        if (
+            self.finished
+            and not message_data.initial
+            and self.negotiation_id == message_data.negotiation_id
+        ):
             return
 
         counter = message_data.counter + 1
@@ -340,18 +401,12 @@ class GossipQPAlgorithm(DistributedAlgorithm):
         self_key = self._self_key(carrier)
 
         if message_data.initial or self.negotiation_id != message_data.negotiation_id:
-            self.negotiation_id = message_data.negotiation_id
-            self.target = float(message_data.target)
-            self.memory = {}
-            self.dual_lambda = float(message_data.dual_lambda)
-            self.delta = 0.0
-            self._gap_window = []
-            self.finished = False
-            self.is_originator = bool(message_data.initial) and self.is_originator
-            if self_key not in self.memory:
-                self.memory[self_key] = LedgerEntry(
-                    delta=0.0, counter=0, weight=self.a, saturated=False
-                )
+            self._join(
+                message_data.negotiation_id,
+                message_data.target,
+                originator=bool(message_data.initial) and self.is_originator,
+                round_number=message_data.round_number,
+            )
 
         self.dual_lambda = float(message_data.dual_lambda)
         self._merge(message_data.memory)
@@ -364,20 +419,29 @@ class GossipQPAlgorithm(DistributedAlgorithm):
 
         self._update_dual(counter)
 
+        neighbours = carrier.others(self_key)
+        # Unvisited neighbours enter as zero placeholders (counter 0), so a round converges
+        # only once the token has visited every participant of its connected network.
+        for addr in neighbours:
+            self.memory.setdefault(
+                str(addr), LedgerEntry(delta=0.0, counter=0, weight=0.0, saturated=False)
+            )
+
         gap = self.residual
 
         if self.is_originator and self._check_stall(gap):
             self._finish(carrier, "stalled")
             return
 
-        if abs(gap) <= self.termination_tolerance:
+        if abs(gap) <= self.termination_tolerance and all(
+            entry.counter > 0 for entry in self.memory.values()
+        ):
             self._finish(carrier, "converged")
             return
         if counter >= self.max_hops:
             self._finish(carrier, "max_hops")
             return
 
-        neighbours = carrier.others(self_key)
         if not neighbours:
             self._finish(carrier, "converged")
             return
@@ -389,6 +453,7 @@ class GossipQPAlgorithm(DistributedAlgorithm):
             counter=counter,
             memory={k: LedgerEntry(**vars(v)) for k, v in self.memory.items()},
             dual_lambda=self.dual_lambda,
+            round_number=self.round_number,
         )
         carrier.send_to_other(fwd, next_addr)
 
@@ -402,6 +467,7 @@ def create_distributed_qp_participant(
     a: float,
     dmin: float,
     dmax: float,
+    b: float = 0.0,
     *,
     convergence_rate: float = 0.5,
     step_decay_k0: int = 20,
@@ -420,6 +486,7 @@ def create_distributed_qp_participant(
         a=a,
         dmin=dmin,
         dmax=dmax,
+        b=b,
         convergence_rate=convergence_rate,
         step_decay_k0=step_decay_k0,
         max_hops=max_hops,
@@ -453,13 +520,9 @@ def create_distributed_qp_start(
     :param n_neighbours: Number of neighbours the originator can reach
         — used purely to derive ``lambda_0``.
     """
-    originator.is_originator = True
-    originator.negotiation_id = negotiation_id
-    originator.target = float(target)
+    round_number = originator.round_number + 1
+    originator._join(negotiation_id, target, originator=True, round_number=round_number)
     originator.dual_lambda = originator._initial_lambda(float(target), n_neighbours)
-    originator.memory = {}
-    originator.finished = False
-    originator._gap_window = []
     return GossipQPMessage(
         negotiation_id=negotiation_id,
         target=float(target),
@@ -467,4 +530,5 @@ def create_distributed_qp_start(
         memory={},
         dual_lambda=originator.dual_lambda,
         initial=True,
+        round_number=round_number,
     )

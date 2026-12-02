@@ -60,6 +60,8 @@ class ADMMFlexActor(DistributedAlgorithm):
         message_data: ADMMMessage,
         meta: Any,
     ) -> None:
+        if not isinstance(message_data, ADMMMessage):
+            return  # e.g. the coordinator's end of the run (OptimizationFinishedMessage)
         try:
             self.x = _local_update(self, message_data.v, message_data.rho)
         except Exception:

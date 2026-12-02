@@ -12,6 +12,7 @@ from distributed_resource_optimization import (
     start_coordinated_optimization,
 )
 from distributed_resource_optimization.algorithm.admm.sharing_admm import create_admm_start
+from tests.carrier import FakeCarrier
 
 
 @pytest.mark.asyncio
@@ -82,3 +83,12 @@ async def test_flex_admm_sharing_heterogeneous_actors():
     assert np.allclose(actors[0].x, [0.155, 0.776, -1.553], atol=1e-2)
     assert np.allclose(actors[1].x, [0.155, 0.776, -1.553], atol=1e-2)
     assert np.allclose(actors[2].x, [0.893, 0, -0.893], atol=1e-2)
+
+
+async def test_flex_actor_ignores_messages_other_than_admm():
+    # the mango participant role also hands over the coordinator's end-of-run message
+    actor = create_admm_flex_actor_one_to_many(10, [1.0])
+    carrier = FakeCarrier(test_neighbors=set())
+    await actor.on_exchange_message(carrier, object(), {})
+    assert carrier.test_neighbor_messages == {}
+    assert actor.x.size == 0
