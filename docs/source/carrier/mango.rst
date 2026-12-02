@@ -30,6 +30,7 @@ Two mango ``Role`` classes are provided:
    :class:`~distributed_resource_optimization.OptimizationFinishedMessage` to every
    participant: a result list with one entry per participant is split, anything else is
    sent whole to each.
+   ``done`` tells whether the run has ended and its finish messages are sent; ``wait_done()`` awaits it.
 
 Sparse topologies
 -----------------
