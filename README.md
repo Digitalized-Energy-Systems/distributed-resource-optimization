@@ -17,7 +17,7 @@ resources. Algorithms are implemented independently of any particular communicat
 backend — a pluggable *carrier* abstraction lets you run the same algorithm code in a
 single asyncio process or across a real network via [mango-agents](https://github.com/OFFIS-DAI/mango).
 
-Six algorithm families are available:
+Nine algorithms are available:
 
 | Algorithm | Problem type | Coordination |
 |-----------|-------------|--------------|
