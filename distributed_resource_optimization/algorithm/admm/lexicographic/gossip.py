@@ -196,7 +196,7 @@ class _RoundCtx:
     all_tiers: list[int]
     D: np.ndarray
     base_supply: np.ndarray
-    # Divisor already applied to cap_vec/D/base_supply; every MW quantity in
+    # Divisor already applied to cap_vec/D/base_supply; every quantity in
     # this ctx lives in the normalised frame. 1.0 when normalize is off.
     scale: float = 1.0
     # Mutable kernel state (advances per iter / per tier).
@@ -508,7 +508,7 @@ class GossipParticipant(DistributedAlgorithm):
         ctx.x_self = ctx.r[np.newaxis, :] * ctx.cap_vec[:, np.newaxis]
         if sorted(ctx.participants) != ws.get("participants"):
             return True  # consensus frame changed: keep r, drop stale duals/rho
-        # z/u are MW in the SAVING round's normalised frame; if this round's
+        # z/u are quantities in the SAVING round's normalised frame; if this round's
         # demands changed the characteristic scale, carrying them over raw
         # would inject a wrongly-scaled dual.
         regauge = float(ws.get("scale", ctx.scale)) / ctx.scale
@@ -570,7 +570,7 @@ class GossipParticipant(DistributedAlgorithm):
                 # budget is carrier-clock time, and under a simulation clock each
                 # iteration costs a message round-trip, so the whole cascade gets
                 # round_timeout_s / iter_timeout_s iterations TOTAL. Measured on a
-                # 47-CP LV feeder at 2.0/0.2: tier 0 consumed 10-11 of them and
+                # 47-CP small network at 2.0/0.2: tier 0 consumed 10-11 of them and
                 # tiers 1..3 then broke at iteration 0 — the cascade answered only
                 # the top tier and committed. A cumulative per-tier deadline gives
                 # every tier a slice while keeping the same overall bound, and

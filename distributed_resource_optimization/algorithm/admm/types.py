@@ -6,6 +6,8 @@ These dataclasses are consumed by both the waterfall variant
 variant, so neither has to import the other.
 """
 
+# 2026-12-02 D-348: generic wording (sectors, quantities), no energy terms; kept as library code (D-347)
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -20,10 +22,11 @@ class CPSpec:
 
     :param cp_id: Stable identifier for the coupling point.
     :param capacity_by_sector: Per-sector signed effective capacity (load
-        convention).  A P2H with 10 MW input and η = 0.95 is described
-        as ``{"electricity": 10.0, "heat": -9.5}``.  A CHP with 10 MW
-        gas input, 3.5 MW electricity output, 4.5 MW heat output is
-        ``{"gas": 10.0, "electricity": -3.5, "heat": -4.5}``.
+        convention).  A converter with 10 units of input from sector ``"a"``
+        and efficiency 0.95 into sector ``"b"`` is described as
+        ``{"a": 10.0, "b": -9.5}``.  One with 10 units of input from ``"a"``
+        and outputs of 3.5 into ``"b"`` and 4.5 into ``"c"`` is
+        ``{"a": 10.0, "b": -3.5, "c": -4.5}``.
     """
 
     cp_id: str
@@ -34,12 +37,12 @@ class CPSpec:
 class SectorDemand:
     """Per-sector demand profile over the horizon.
 
-    :param sector: Sector identifier (e.g. ``"electricity"``).
-    :param demand_by_tier: ``tier -> length-H array`` of MW per priority
+    :param sector: Sector identifier (e.g. ``"a"``).
+    :param demand_by_tier: ``tier -> length-H array`` of the quantity per priority
         tier (lower tier index = higher priority).
-    :param base_supply: Length-H array of MW available to this sector
+    :param base_supply: Length-H array of the quantity available to this sector
         before any CP contribution (load convention: positive = supply
-        from base generators).
+        from base sources).
     """
 
     sector: str
@@ -52,7 +55,7 @@ class CPAdmmResult:
     """Output of :func:`..waterfall.core.solve_cp_priority_admm`.
 
     :param factor_by_cp: ``cp_id -> length-H regulation factor in [0, 1]``.
-    :param served_by_sector_tier: ``sector -> tier -> length-H served MW``.
+    :param served_by_sector_tier: ``sector -> tier -> length-H served quantity``.
     :param iterations: Number of ADMM iterations executed.
     :param primal_residual: Final primal residual ``||x - z||``.
     :param dual_residual: Final dual residual ``rho * ||z - z_prev||``.

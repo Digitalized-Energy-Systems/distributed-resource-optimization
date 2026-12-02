@@ -8,10 +8,19 @@ Algorithms
 * **COHDA** — Combinatorial Optimization Heuristic for Distributed Agents.
 * **ADMM** — Alternating Direction Method of Multipliers (consensus and
   sharing variants).
-* **Averaging Consensus** — distributed price/signal averaging with optional
-  gradient correction (incl. economic dispatch).
-* **Diffusion** — distributed adapt-then-combine diffusion over a scheduling
-  horizon (incl. economic dispatch and reservoir storage).
+* **Consensus + innovations** — participants agree on a shared vector λ while
+  local innovation terms drive it to where their mismatches sum to zero
+  (Kar & Hug 2012; Hug, Kar & Wu 2015).
+* **DEED-ADMM** — peer ADMM with a distributed gradient tracker; neighbours
+  exchange (λ, ξ) each iteration (Zhu et al. 2025).
+* **Diffusion** — combine-then-adapt diffusion with information sharing and a
+  sum-keeping "nudge" in one packet per round (de Azevedo et al. 2017).
+* **Exact diffusion** — adapt-correct-combine diffusion that reaches the exact minimiser of
+  Σ J_k (Yuan et al. 2019, Algorithm 1).
+* **FDGDM** — fast distributed gradient descent: neighbours swap gradients with weights from
+  their degree and curvature bound, so the coupled sum stays at its start (Bai et al. 2022).
+* **DPD-TV** — distributed primal decomposition: each participant solves its relaxed local
+  problem at an allocation y_i and neighbours move y by their multipliers (Camisa et al. 2021).
 
 Carriers
 --------
@@ -81,6 +90,13 @@ from .algorithm.admm.core import (
     ADMMMessage,
     ADMMStart,
     create_admm_start,
+)
+
+# DEED-ADMM (Zhu et al. 2025)
+from .algorithm.admm.deed_admm import DEEDADMMAlgorithm, DEEDMessage, DEEDParticipant
+from .algorithm.admm.exchange_admm import (
+    ADMMExchangeGlobalActor,
+    create_exchange_admm_coordinator,
 )
 from .algorithm.admm.flex_actor import (
     ADMMFlexActor,
@@ -153,26 +169,18 @@ from .algorithm.admm.waterfall.core import (
 
 # Algorithm base
 from .algorithm.core import (
-    CoordinatedDistributedAlgorithm,
+    ControlMessage,
     Coordinator,
     DistributedAlgorithm,
     OptimizationMessage,
-    on_exchange_message,
-    start_optimization,
 )
 
 # Consensus
-from .algorithm.firstorder.consensus.averaging import (
-    AveragingConsensusAlgorithm,
-    AveragingConsensusMessage,
+from .algorithm.firstorder.consensus.innovations import (
     ConsensusActor,
-    ConsensusFinishedMessage,
-    NoConsensusActor,
-    create_averaging_consensus_participant,
-    create_averaging_consensus_start,
-)
-from .algorithm.firstorder.consensus.economic_dispatch import (
-    LinearCostEconomicDispatchConsensusActor,
+    ConsensusInnovationsAlgorithm,
+    ConsensusMessage,
+    power_step,
 )
 
 # Diffusion
@@ -180,13 +188,26 @@ from .algorithm.firstorder.diffusion.diffusion import (
     DiffusionActor,
     DiffusionAlgorithm,
     DiffusionMessage,
-    NoDiffusionActor,
-    create_diffusion_participant,
-    create_diffusion_start,
 )
-from .algorithm.firstorder.diffusion.economic_dispatch import (
-    LinearCostEconomicDispatchDiffusionActor,
-    ReservoirStorageDiffusionActor,
+
+# DPD-TV
+from .algorithm.firstorder.dpd_tv.dpd_tv import DPDTVActor, DPDTVAlgorithm, DPDTVMessage
+
+# Exact diffusion
+from .algorithm.firstorder.exact_diffusion.exact_diffusion import (
+    ExactDiffusionActor,
+    ExactDiffusionAlgorithm,
+    ExactDiffusionMessage,
+)
+
+# FDGDM
+from .algorithm.firstorder.fdgdm.fdgdm import (
+    FDGDMActor,
+    FDGDMAlgorithm,
+    FDGDMCoordinator,
+    FDGDMMessage,
+    FDGDMShare,
+    FDGDMShareRequest,
 )
 
 # Distributed QP (gossip primal-dual)
@@ -224,7 +245,10 @@ from .algorithm.heuristic.cohda.core import (
     result as cohda_result,
 )
 from .algorithm.heuristic.cohda.decider import LocalSearchDecider
-from .carrier.core import Carrier, EventWithValue
+
+# Run protocol of the peer algorithms (2026-11-30 D-281)
+from .algorithm.peer import PeerCoordinator, PeerReport, PeerResult, PeerStart
+from .carrier.core import Carrier
 from .carrier.simple import (
     ActorContainer,
     SimpleCarrier,
@@ -242,6 +266,9 @@ try:
         MangoCarrier,
         OptimizationFinishedMessage,
         StartCoordinatedDistributedOptimization,
+        json_codec,
+        next_hops,
+        unwrap,
     )
 
     _MANGO_AVAILABLE = True
@@ -251,7 +278,6 @@ except ImportError:  # pragma: no cover
 __all__ = [
     # Carrier
     "Carrier",
-    "EventWithValue",
     "ActorContainer",
     "SimpleCarrier",
     "cid",
@@ -260,10 +286,8 @@ __all__ = [
     # Algorithm core
     "DistributedAlgorithm",
     "Coordinator",
-    "CoordinatedDistributedAlgorithm",
     "OptimizationMessage",
-    "on_exchange_message",
-    "start_optimization",
+    "ControlMessage",
     # COHDA
     "ScheduleSelection",
     "SystemConfig",
@@ -301,6 +325,8 @@ __all__ = [
     "create_admm_start_consensus",
     "ADMMSharingData",
     "ADMMSharingGlobalActor",
+    "ADMMExchangeGlobalActor",
+    "create_exchange_admm_coordinator",
     "ADMMTargetDistanceObjective",
     "create_admm_sharing_data",
     "create_sharing_admm_start",
@@ -308,22 +334,36 @@ __all__ = [
     "create_sharing_admm_coordinator",
     # Consensus
     "ConsensusActor",
-    "NoConsensusActor",
-    "AveragingConsensusMessage",
-    "ConsensusFinishedMessage",
-    "AveragingConsensusAlgorithm",
-    "create_averaging_consensus_participant",
-    "create_averaging_consensus_start",
-    "LinearCostEconomicDispatchConsensusActor",
+    "PeerCoordinator",
+    "ConsensusInnovationsAlgorithm",
+    "ConsensusMessage",
+    "PeerReport",
+    "PeerResult",
+    "PeerStart",
+    # DEED-ADMM
+    "DEEDADMMAlgorithm",
+    "DEEDMessage",
+    "DEEDParticipant",
+    "power_step",
     # Diffusion
     "DiffusionActor",
-    "NoDiffusionActor",
-    "DiffusionMessage",
     "DiffusionAlgorithm",
-    "create_diffusion_participant",
-    "create_diffusion_start",
-    "LinearCostEconomicDispatchDiffusionActor",
-    "ReservoirStorageDiffusionActor",
+    "DiffusionMessage",
+    # Exact diffusion
+    "ExactDiffusionActor",
+    "ExactDiffusionAlgorithm",
+    "ExactDiffusionMessage",
+    # DPD-TV
+    "DPDTVActor",
+    "DPDTVAlgorithm",
+    "DPDTVMessage",
+    # FDGDM
+    "FDGDMActor",
+    "FDGDMAlgorithm",
+    "FDGDMCoordinator",
+    "FDGDMMessage",
+    "FDGDMShare",
+    "FDGDMShareRequest",
     # Distributed QP (gossip primal-dual)
     "LedgerEntry",
     "GossipQPMessage",
@@ -377,4 +417,7 @@ if _MANGO_AVAILABLE:
         "CoordinatorRole",
         "StartCoordinatedDistributedOptimization",
         "OptimizationFinishedMessage",
+        "next_hops",
+        "unwrap",
+        "json_codec",
     ]

@@ -5,7 +5,7 @@ distributed-resource-optimization
 
    **Distributed optimization algorithms for flexible resource coordination**
 
-   Carrier-agnostic implementations of ADMM, COHDA, and averaging consensus —
+   Carrier-agnostic implementations of ADMM, COHDA, and consensus + innovations —
    run in a single asyncio process or across a network via mango-agents.
 
    .. grid:: 3
@@ -31,7 +31,7 @@ distributed-resource-optimization
 
       .. grid-item::
 
-         .. button-link:: https://github.com/Digitalized-Energy-Systems/mango-optimization
+         .. button-link:: https://github.com/Digitalized-Energy-Systems/distributed-resource-optimization
             :color: secondary
             :outline:
 
@@ -82,12 +82,57 @@ Algorithms
    .. grid-item-card::
       :shadow: sm
 
-      **Averaging Consensus**
+      **Consensus + Innovations**
       ^^^
-      Distributed averaging of a parameter vector, with optional gradient corrections
-      for economic dispatch and price-signal coordination.
+      Agreement on a shared vector plus local mismatch terms, e.g. price-based
+      economic dispatch.
 
       :doc:`algorithms/consensus`
+
+   .. grid-item-card::
+      :shadow: sm
+
+      **DEED-ADMM**
+      ^^^
+      Peer ADMM with a distributed gradient tracker: neighbours exchange (λ, ξ).
+
+      :doc:`algorithms/deed_admm`
+
+   .. grid-item-card::
+      :shadow: sm
+
+      **Diffusion**
+      ^^^
+      Combine-then-adapt with a sum-keeping nudge and information sharing in one packet.
+
+      :doc:`algorithms/diffusion`
+
+   .. grid-item-card::
+      :shadow: sm
+
+      **Exact diffusion**
+      ^^^
+      Adapt-correct-combine diffusion that reaches the exact minimiser (Yuan et al. 2019).
+
+      :doc:`algorithms/exact_diffusion`
+
+   .. grid-item-card::
+      :shadow: sm
+
+      **FDGDM**
+      ^^^
+      Fast distributed gradient descent on a fixed sum, weights from degree and curvature (Bai et al. 2022).
+
+      :doc:`algorithms/fdgdm`
+
+   .. grid-item-card::
+      :shadow: sm
+
+      **DPD-TV**
+      ^^^
+      Distributed primal decomposition: local allocations moved by neighbours' multipliers (Camisa et al. 2021).
+
+      :doc:`algorithms/dpd_tv`
 
 ----
 
@@ -203,6 +248,11 @@ Where to go next
    algorithms/admm
    algorithms/cohda
    algorithms/consensus
+   algorithms/deed_admm
+   algorithms/diffusion
+   algorithms/dpd_tv
+   algorithms/exact_diffusion
+   algorithms/fdgdm
 
 .. toctree::
    :hidden:

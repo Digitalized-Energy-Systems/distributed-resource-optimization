@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Digitalized-Energy-Systems/mango-optimization/actions/workflows/test.yml"><img src="https://github.com/Digitalized-Energy-Systems/mango-optimization/actions/workflows/test.yml/badge.svg" alt="Tests" /></a>
+  <a href="https://github.com/Digitalized-Energy-Systems/distributed-resource-optimization/actions/workflows/test.yml"><img src="https://github.com/Digitalized-Energy-Systems/distributed-resource-optimization/actions/workflows/test.yml/badge.svg" alt="Tests" /></a>
   <a href="https://app.codecov.io/gh/Digitalized-Energy-Systems/distributed-resource-optimization"><img src="https://codecov.io/gh/Digitalized-Energy-Systems/distributed-resource-optimization/branch/main/graph/badge.svg" alt="Coverage" /></a>
   <img src="https://img.shields.io/badge/lifecycle-experimental-blue.svg" alt="lifecycle" />
-  <a href="https://github.com/Digitalized-Energy-Systems/mango-optimization/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License" /></a>
+  <a href="https://github.com/Digitalized-Energy-Systems/distributed-resource-optimization/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License" /></a>
   <a href="https://pypi.org/project/distributed-resource-optimization/"><img src="https://img.shields.io/pypi/v/distributed-resource-optimization.svg" alt="PyPI" /></a>
 </p>
 
@@ -17,25 +17,52 @@ resources. Algorithms are implemented independently of any particular communicat
 backend — a pluggable *carrier* abstraction lets you run the same algorithm code in a
 single asyncio process or across a real network via [mango-agents](https://github.com/OFFIS-DAI/mango).
 
-Three algorithm families are available:
+Ten algorithms are available:
 
 | Algorithm | Problem type | Coordination |
 |-----------|-------------|--------------|
 | **ADMM Sharing** | Continuous resource allocation, sum-to-target | Coordinator required |
+| **ADMM Exchange** | Continuous exchange, sum to zero (or ≥ 0 with a free surplus) | Coordinator required |
 | **ADMM Consensus** | Agents converge to a shared target vector | Coordinator required |
 | **COHDA** | Combinatorial schedule selection, weighted L1 target | Fully distributed |
-| **Averaging Consensus** | Distributed averaging with optional gradient terms | Fully distributed |
+| **Consensus + innovations** | Agree on a shared vector λ; local mismatches sum to zero | Coordinator starts and stops |
+| **DEED-ADMM** | Σ (x_i − y_i) = 0 with local boxes; peers exchange (λ, ξ) (Zhu et al. 2025) | Coordinator starts and stops |
+| **Diffusion** | Σ_j w[j] = target, own cost per entry; the target is learnt by information sharing (de Azevedo et al. 2017) | Fully distributed (coordinator only starts) |
+| **Exact diffusion** | min Σ_k J_k(w) over a common w; adapt-correct-combine reaches the exact minimiser (Yuan et al. 2019) | Coordinator starts and ends at `max_iter` |
+| **FDGDM** | min Σ_i F_i(x_i), Σ_i x_i fixed at the start, local sets; gradients swapped with degree/curvature weights (Bai et al. 2022) | Coordinator splits the start, collects stop flags |
+| **DPD-TV** | min Σ_i f_i(x_i), Σ_i g_i(x_i) ≤ 0, local sets; allocations y_i moved by neighbours' multipliers (Camisa et al. 2021) | Coordinator starts; runs to `max_iter` |
 
 Two carriers are included:
 
 | Carrier | When to use |
 |---------|-------------|
 | **SimpleCarrier** | In-process asyncio simulation — zero overhead, ideal for prototyping and testing |
-| **MangoCarrier** | Networked multi-agent deployments via mango-agents |
+| **MangoCarrier** | Networked multi-agent deployments via mango-agents (≥ 2.4.0); `routes` (`next_hops`) relay messages hop by hop on sparse topologies, replies route back; across several real containers give the coordinator `addresses={aid: AgentAddress}` and the containers `codec=json_codec()` (numpy + DRO messages; fixes mango 2.4's AgentAddress JSON round trip) |
 
 > **Note:** the package is still experimental. API may change between minor versions.
 
 ---
+
+## Scope of this package
+
+This package is one of three with separate responsibilities:
+
+- **mango-energy-environments** — simulation and representation of energy networks for mango, in
+  two modes: **physical** (runs on the real frameworks — pandapower, monee — incl. their physical
+  calculations) and **copper-plate** (physics skipped; lines only decide which agents are connected,
+  energy moves freely between any actors; used by the benchmark). Networks, components, time series,
+  observe/act, binding agents to network elements (one component or a whole bus), network sources (e.g. PyPSA) converted into backend networks,
+  generic preparation steps. Existing functionality (monee restoration, pandapower scheduling) is
+  kept. No distributed-algorithm or benchmark logic.
+- **distributed-resource-optimization** — only the logic of the distributed algorithms, as generic
+  as possible (usable for non-energy problems too) and built on mango as far as possible, including
+  the generic mango carrier/role. No PyPSA, network or benchmark logic.
+- **energy-scheduling-benchmark** — builds the benchmark from the other two: the economic-dispatch
+  problem formulation, storage model, central-dispatch optimum, benchmark roles (leader, bus agents),
+  concrete datasets, runs and comparisons.
+
+Dependencies point one way only: energy-scheduling-benchmark → the other two; mango-energy-environments
+and distributed-resource-optimization never import each other.
 
 ## Installation
 
@@ -52,8 +79,8 @@ pip install "distributed-resource-optimization[mango]"
 For development:
 
 ```bash
-git clone https://github.com/Digitalized-Energy-Systems/mango-optimization
-cd mango-optimization
+git clone https://github.com/Digitalized-Energy-Systems/distributed-resource-optimization
+cd distributed-resource-optimization
 pip install -e ".[dev,docs]"
 ```
 
@@ -159,14 +186,17 @@ asyncio.run(main())
 
 Full documentation including algorithm background, tutorials, and API reference is available at:
 
-**https://digitalized-energy-systems.github.io/mango-optimization/**
+**https://digitalized-energy-systems.github.io/distributed-resource-optimization/**
+
+(not online as of 2026-11-08 — build it locally: `pip install -r docs/requirements.txt`,
+then `make -C docs html` → `docs/build/html/index.html`.)
 
 ---
 
 ## Contributing
 
 Contributions are welcome. Please open an issue or pull request on
-[GitHub](https://github.com/Digitalized-Energy-Systems/mango-optimization).
+[GitHub](https://github.com/Digitalized-Energy-Systems/distributed-resource-optimization).
 
 ---
 

@@ -1,21 +1,13 @@
-from .averaging import (
-    AveragingConsensusAlgorithm,
-    AveragingConsensusMessage,
+from .innovations import (
     ConsensusActor,
-    ConsensusFinishedMessage,
-    NoConsensusActor,
-    create_averaging_consensus_participant,
-    create_averaging_consensus_start,
+    ConsensusInnovationsAlgorithm,
+    ConsensusMessage,
+    power_step,
 )
-from .economic_dispatch import LinearCostEconomicDispatchConsensusActor
 
 __all__ = [
     "ConsensusActor",
-    "NoConsensusActor",
-    "AveragingConsensusMessage",
-    "ConsensusFinishedMessage",
-    "AveragingConsensusAlgorithm",
-    "create_averaging_consensus_participant",
-    "create_averaging_consensus_start",
-    "LinearCostEconomicDispatchConsensusActor",
+    "ConsensusInnovationsAlgorithm",
+    "ConsensusMessage",
+    "power_step",
 ]

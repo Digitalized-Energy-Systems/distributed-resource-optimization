@@ -34,13 +34,25 @@ ADMM
 .. automodule:: distributed_resource_optimization.algorithm.admm.sharing_admm
    :members:
 
+.. automodule:: distributed_resource_optimization.algorithm.admm.deed_admm
+   :members:
+
 Consensus
 ---------
 
-.. automodule:: distributed_resource_optimization.algorithm.firstorder.consensus.averaging
+.. automodule:: distributed_resource_optimization.algorithm.firstorder.consensus.innovations
    :members:
 
-.. automodule:: distributed_resource_optimization.algorithm.firstorder.consensus.economic_dispatch
+Diffusion
+---------
+
+.. automodule:: distributed_resource_optimization.algorithm.firstorder.diffusion.diffusion
+   :members:
+
+Exact diffusion
+---------------
+
+.. automodule:: distributed_resource_optimization.algorithm.firstorder.exact_diffusion.exact_diffusion
    :members:
 
 Algorithm Core
