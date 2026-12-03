@@ -24,7 +24,7 @@ Crash-fault tolerant (not Byzantine — a peer broadcasting a wrong
 - **Peer death mid-round** — missing peers fall back to their
   last-seen ``x_i``, so the iterate stays feasible.
 - **Round timeout** — exceeding ``round_timeout_s`` force-commits the
-  current iterate (feasible-suboptimal).
+  current iterate (suboptimal; ``r`` may not yet meet the coupling).
 - **Initiator death** — after the Init broadcast the initiator is just
   a participant; survivors terminate via the round-timeout watchdog and
   the next round's initiator (chosen externally) takes over.
@@ -42,7 +42,12 @@ import numpy as np
 
 from ...core import DistributedAlgorithm, OptimizationMessage
 from ..types import SectorDemand
-from .kernel import _characteristic_scale, _local_regularization, _z_sigma_cell_update
+from .kernel import (
+    _RHO_ADAPT_ITERS,
+    _characteristic_scale,
+    _local_regularization,
+    _z_sigma_cell_update,
+)
 
 if TYPE_CHECKING:
     from ....carrier.core import Carrier
@@ -760,7 +765,7 @@ class GossipParticipant(DistributedAlgorithm):
         carries the reference kernel's clamp: balancing keeps cranking rho
         while the dual residual sits at zero (every r at a bound), and warm
         start would hand that rho to the next round."""
-        if not ctx.adaptive_rho:
+        if not ctx.adaptive_rho or ctx.iter_k >= _RHO_ADAPT_ITERS:
             return
         if ctx.rho_rescale_first:
             rho_lo, rho_hi = ctx.rho_init * 1.0e-6, ctx.rho_init * 1.0e6
@@ -845,7 +850,7 @@ def create_gossip_cascade_start(
         of the CP's own :math:`\\|c_i\\|^2`; see the same function.
     :param iter_timeout_s: Wait for peer Iters before using held-over values.
     :param round_timeout_s: Hard round cap; on expiry commit the current
-        iterate (feasible-suboptimal).
+        iterate (suboptimal; ``r`` may not yet meet the coupling).
     :param phase_tolerant_wait: Buffer peers' Iters by (tier, iter) so an
         iteration consumes exactly its peers' same-iteration values; see
         :class:`GossipCascadeStart`.

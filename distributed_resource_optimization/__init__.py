@@ -6,8 +6,10 @@ resource coordination in energy systems and similar domains.
 Algorithms
 ----------
 * **COHDA** — Combinatorial Optimization Heuristic for Distributed Agents.
-* **ADMM** — Alternating Direction Method of Multipliers (consensus and
-  sharing variants).
+* **ADMM** — Alternating Direction Method of Multipliers: sharing, exchange and
+  target reach (unreduced sharing; its API is named *consensus*).
+* **Coupling-point cascades** — waterfall (solved centrally on the coordinator) and
+  lexicographic sharing-ADMM rounds (coordinator or all-to-all gossip).
 * **Consensus + innovations** — participants agree on a shared vector λ while
   local innovation terms drive it to where their mismatches sum to zero
   (Kar & Hug 2012; Hug, Kar & Wu 2015).
@@ -19,6 +21,7 @@ Algorithms
   Σ J_k (Yuan et al. 2019, Algorithm 1).
 * **FDGDM** — fast distributed gradient descent: neighbours swap gradients with weights from
   their degree and curvature bound, so the coupled sum stays at its start (Bai et al. 2022).
+* **Gossip QP** — token-passing dual method for Σ delta_i = T with quadratic costs.
 * **DPD-TV** — distributed primal decomposition: each participant solves its relaxed local
   problem at an allocation y_i and neighbours move y by their multipliers (Camisa et al. 2021).
 

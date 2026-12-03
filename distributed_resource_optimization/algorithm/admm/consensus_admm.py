@@ -1,13 +1,18 @@
-"""Consensus ADMM — all participants reach the same value summing to *target*.
+"""Target-reach ADMM — the sum of all participants' x is pulled to *target*.
 
-The global actor implements the consensus variant where z and u are lists of
-per-participant vectors (one entry per agent).
-
-The z-update is:
+Despite the name this is not consensus (the x_i do not agree): it is Boyd et al.
+(2011) §7.3's sharing problem in unreduced form, one z_i per participant,
 
 .. math::
 
-    \\delta = \\frac{\\text{target} - \\sum_i (x_i + u_i)}{N + \\alpha / \\rho}
+    \\min \\sum_i f_i(x_i) + \\tfrac{\\alpha}{2}\\|\\textstyle\\sum_i z_i - \\text{target}\\|^2
+    \\quad\\text{s.t.}\\; x_i = z_i,
+
+whose z-update is:
+
+.. math::
+
+    \\delta = \\frac{\\text{target} - \\sum_i (x_i + u_i)}{N + \\rho / \\alpha}
 
     z_i \\leftarrow x_i + u_i + \\delta
 
@@ -25,13 +30,13 @@ from .core import ADMMGenericCoordinator, ADMMGlobalActor, ADMMStart, _norm
 
 @dataclass
 class ADMMConsensusGlobalActor(ADMMGlobalActor):
-    """Global actor for the consensus ADMM variant.
+    """Global actor for the target-reach (unreduced sharing) ADMM variant.
 
-    :param alpha: Regularisation weight that penalises deviation from the
-                  consensus (default 100).
+    :param alpha: Weight of the target penalty; larger pulls the sum closer
+                  to the target (default 100).
     """
 
-    alpha: int = 100
+    alpha: float = 100.0
 
     def z_update(
         self,
@@ -46,7 +51,7 @@ class ADMMConsensusGlobalActor(ADMMGlobalActor):
         S = np.zeros(m)
         for xi, ui in zip(x, u):
             S += xi + ui
-        delta = (np.asarray(input_data, dtype=float) - S) / (n + self.alpha / rho)
+        delta = (np.asarray(input_data, dtype=float) - S) / (n + rho / self.alpha)
         return [xi + ui + delta for xi, ui in zip(x, u)]
 
     def u_update(
@@ -88,14 +93,14 @@ class ADMMConsensusGlobalActor(ADMMGlobalActor):
 
 
 def create_consensus_target_reach_admm_coordinator() -> ADMMGenericCoordinator:
-    """Create an :class:`ADMMGenericCoordinator` for the consensus variant."""
+    """Create an :class:`ADMMGenericCoordinator` for the target-reach variant."""
     return ADMMGenericCoordinator(global_actor=ADMMConsensusGlobalActor())
 
 
 def create_admm_start_consensus(target: list | np.ndarray) -> ADMMStart:
-    """Create an :class:`~.core.ADMMStart` for a consensus run.
+    """Create an :class:`~.core.ADMMStart` for a target-reach run.
 
-    :param target: The target vector that the sum of all *x* values must reach.
+    :param target: The target vector the sum of all *x* values is pulled to.
     """
     t = np.asarray(target, dtype=float)
     return ADMMStart(data=t, solution_length=len(t))

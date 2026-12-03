@@ -46,9 +46,11 @@ total: the target within ``termination_tolerance`` when ``"converged"``,
 must be a participant: the token and the finish message go to any neighbour.
 
 Byzantine robustness: each ledger entry is clipped to
-``byzantine_cap_multiple * max(|T|, 1)`` on merge (default ``5.0``,
-matching the original SCARE deployment) so one bad participant cannot
-poison the aggregate.
+``byzantine_cap_multiple * max(|T|, |dmin|, |dmax|, 1)`` on merge, using
+the merging participant's own box (default ``5.0``) so one bad participant
+cannot poison the aggregate. Scaling by ``|T|`` alone clipped legitimate
+entries of an exchange (``T`` near 0); a peer whose box is more than the
+multiple larger than the merger's own is still clipped.
 """
 
 from __future__ import annotations
@@ -196,7 +198,7 @@ class GossipQPAlgorithm(DistributedAlgorithm):
         token has visited every participant and
         ``|T - sum(delta)| <= termination_tolerance``.
     :param byzantine_cap_multiple: Per-entry magnitude cap as a
-        multiple of ``max(|T|, 1)``.  Set to ``inf`` to disable.
+        multiple of ``max(|T|, |dmin|, |dmax|, 1)``.  Set to ``inf`` to disable.
     :param stall_window: When ``> 0``, the originator declares stall
         after ``stall_window`` consecutive residuals whose range is
         below ``stall_tolerance``.  ``0`` disables stall detection.
@@ -306,7 +308,8 @@ class GossipQPAlgorithm(DistributedAlgorithm):
         self._gap_window = []
 
     def _merge(self, incoming: dict[str, LedgerEntry]) -> None:
-        cap_byz = self.byzantine_cap_multiple * max(abs(self.target), 1.0)
+        scale = max(abs(self.target), abs(self.dmin), abs(self.dmax), 1.0)
+        cap_byz = self.byzantine_cap_multiple * scale
         for key, entry in incoming.items():
             local = self.memory.get(key)
             if local is None or local.counter < entry.counter:

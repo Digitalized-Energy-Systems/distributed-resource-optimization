@@ -14,6 +14,9 @@ from typing import Any, Iterable
 
 import numpy as np
 
+# Boyd §3.4.1: rho must settle after finitely many changes or ADMM can limit-cycle.
+_RHO_ADAPT_ITERS = 100
+
 
 def _characteristic_scale(demands: Iterable[Any]) -> float:
     """Characteristic magnitude (in the quantity's unit) of one cascade round.

@@ -203,6 +203,19 @@ async def test_lossy_rounds_end_by_deadline():
     assert abs(x.sum() - total) < 0.05 * total
 
 
+async def test_equal_units_with_exact_curvature_oscillate():
+    # eq. (15) as printed puts Σ|w_ij| on Xiao & Boyd's bound 1/u, which must hold strictly: two
+    # equal units with u = F'' swap (4, 0) <-> (0, 4) forever — the paper's weights, a result
+    actors = {"p0": Unit(1.0, 0.0), "p1": Unit(1.0, 0.0)}
+
+    def split(shares):
+        return {p: np.array([4.0 if p.aid == "p0" else 0.0]) for p in shares}
+
+    coordinator, algos, _ = await run([("p0", "p1")], actors, split, eps=1e-6, max_iter=101)
+    assert coordinator.result.stop_reason == "max_iter"
+    assert [algos[p].x[0] for p in ("p0", "p1")] == pytest.approx([0.0, 4.0])
+
+
 def test_curvature_must_be_positive():
     with pytest.raises(ValueError, match="u > 0"):
         FDGDMAlgorithm(lambda *_: None, Unit(0.0, 1.0), curvature=0.0)

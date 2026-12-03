@@ -3,7 +3,8 @@ ADMM
 
 The Alternating Direction Method of Multipliers (ADMM) is a convex optimization algorithm
 that decomposes a large problem into smaller subproblems solved locally, coordinated by a
-central update. Two ADMM variants are implemented: **Sharing** and **Consensus**.
+central update. Three coordinator-driven variants are implemented here: **Sharing**,
+**Exchange** and **Target reach**; DEED-ADMM (:doc:`deed_admm`) runs peer to peer.
 
 Problem Forms
 -------------
@@ -11,19 +12,19 @@ Problem Forms
 Sharing
 ~~~~~~~
 
-The sharing form distributes a resource across :math:`N` agents whose individual
-contributions must sum to a global variable :math:`z`:
+The sharing form (Boyd et al. 2011, §7.3) distributes a resource across :math:`N` agents
+whose contributions are coupled through a cost :math:`g` on their sum:
 
 .. math::
 
-   \min_{\{x_i\},\,z}\; \sum_{i=1}^N f_i(x_i) + g(z)
-   \quad\text{s.t.}\quad \sum_{i=1}^N x_i = z
+   \min_{\{x_i\}}\; \sum_{i=1}^N f_i(x_i) + g\Bigl(\sum_{i=1}^N x_i\Bigr)
 
-The ADMM iterations with dual variable :math:`u` and penalty :math:`\rho` are:
+The ADMM iterations with the averaged variable :math:`z`, scaled dual :math:`u` and
+penalty :math:`\rho` are:
 
 .. math::
 
-   x_i^{k+1} &= \arg\min_{x_i}\; f_i(x_i) + \tfrac{\rho}{2}\,\bigl\lVert x_i - (z^k - u^k) \bigr\rVert_2^2 \\
+   x_i^{k+1} &= \arg\min_{x_i}\; f_i(x_i) + \tfrac{\rho}{2}\,\bigl\lVert x_i - x_i^k + \bar{x}^{\,k} - z^k + u^k \bigr\rVert_2^2 \\
    \bar{x}^{\,k+1} &= \tfrac{1}{N}\sum_{i=1}^N x_i^{k+1} \\
    z^{k+1} &= \arg\min_{z}\; g(Nz) + \tfrac{N\rho}{2}\,\bigl\lVert z - \bar{x}^{\,k+1} - u^k \bigr\rVert_2^2 \\
    u^{k+1} &= u^k + \bar{x}^{\,k+1} - z^{k+1}
@@ -46,23 +47,26 @@ Use :func:`~distributed_resource_optimization.create_exchange_admm_coordinator`
 ``create_admm_start(None, length)``; all iterates start at zero. Participants answer
 ``ADMMMessage(v, rho)`` with :math:`\arg\min f_i(x) + \tfrac{\rho}{2}\lVert x + v\rVert^2`.
 
-Consensus
-~~~~~~~~~
+Target reach
+~~~~~~~~~~~~
 
-The consensus form drives all agents to agree on a single global value :math:`z`:
-
-.. math::
-
-   \min_{\{x_i\},\,z}\; \sum_{i=1}^N f_i(x_i)
-   \quad\text{s.t.}\quad x_i = z,\; i=1,\dots,N
-
-The update iterations are:
+Sharing in Boyd's unreduced form, one :math:`z_i` per agent, with a quadratic penalty that
+pulls the sum to a target. The API calls it *consensus*, but the :math:`x_i` do not agree:
 
 .. math::
 
-   x_i^{k+1} &= \arg\min_{x_i}\; f_i(x_i) + \frac{\rho}{2}\bigl\| x_i - (z^k - u_i^k) \bigr\|_2^2 \\
-   z^{k+1} &= \frac{1}{N+\alpha/\rho}\Bigl(\alpha/\rho \cdot \text{target} + \sum_i (x_i^{k+1} + u_i^k)\Bigr) \\
-   u_i^{k+1} &= u_i^k + x_i^{k+1} - z^{k+1}
+   \min_{\{x_i\},\{z_i\}}\; \sum_{i=1}^N f_i(x_i)
+   + \tfrac{\alpha}{2}\Bigl\lVert \sum_{i=1}^N z_i - \text{target} \Bigr\rVert_2^2
+   \quad\text{s.t.}\quad x_i = z_i,\; i=1,\dots,N
+
+The update iterations are (``alpha`` defaults to 100):
+
+.. math::
+
+   x_i^{k+1} &= \arg\min_{x_i}\; f_i(x_i) + \frac{\rho}{2}\bigl\| x_i - (z_i^k - u_i^k) \bigr\|_2^2 \\
+   z_i^{k+1} &= x_i^{k+1} + u_i^k
+   + \frac{\text{target} - \sum_j (x_j^{k+1} + u_j^k)}{N + \rho/\alpha} \\
+   u_i^{k+1} &= u_i^k + x_i^{k+1} - z_i^{k+1}
 
 Use :func:`~distributed_resource_optimization.create_consensus_target_reach_admm_coordinator`
 and :func:`~distributed_resource_optimization.create_admm_start_consensus`.
@@ -156,8 +160,8 @@ Complete Example — ADMM Sharing
    >>> np.allclose(flex3.x, [-4.0, 0, 4.0], atol=1e-2)
    True
 
-Complete Example — ADMM Consensus
------------------------------------
+Complete Example — ADMM Target Reach
+--------------------------------------
 
 .. doctest::
 

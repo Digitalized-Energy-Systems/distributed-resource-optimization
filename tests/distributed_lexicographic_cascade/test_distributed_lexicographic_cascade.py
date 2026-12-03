@@ -22,6 +22,7 @@ from distributed_resource_optimization import (
     start_coordinated_optimization,
 )
 from distributed_resource_optimization.algorithm.admm.types import CPSpec
+from distributed_resource_optimization.algorithm.admm.waterfall.core import waterfall_serve
 
 # The cvxpy reference solver ``solve_cp_lexicographic_cascade`` was never
 # implemented; the cross-check tests that call it are skipped below. This
@@ -788,3 +789,28 @@ async def test_coordinator_dispatches_factor_per_cp_heterogeneous():
     # LP min-norm (proportional-to-cap), so which CP ends up with the
     # bigger r depends on the ADMM trajectory rather than ||c||.
     assert abs(large.r[0] - small.r[0]) > 1e-3
+
+
+def test_rho_balancing_settles_so_a_cycling_instance_converges():
+    """Balancing rho forever limit-cycled here and served tier 1 only 1.53 of 2.6."""
+    cps = [CPSpec("p0", {"b": 7.2, "c": 8.9}), CPSpec("p1", {"a": 1.6, "c": -4.9})]
+    demands = [
+        SectorDemand("a", {1: np.array([2.2]), 2: np.array([3.6])}, np.array([2.7])),
+        SectorDemand("b", {1: np.array([0.4]), 2: np.array([1.2])}, np.array([0.9])),
+        SectorDemand("c", {1: np.array([0.0]), 2: np.array([6.9])}, np.array([0.2])),
+    ]
+    res = solve_cp_distributed_lexicographic_cascade(cps, demands, normalize=True)
+    assert res.converged
+    served = [sum(float(res.served_by_sector_tier[s][t][0]) for s in "abc") for t in (1, 2)]
+    assert served == pytest.approx([2.6, 2.23125], abs=1e-2)  # exact lexicographic LP
+
+
+def test_early_stop_reports_what_r_delivers():
+    cps = [CPSpec("p", {"a": -10.0})]
+    demands = [SectorDemand("a", {1: np.array([5.0]), 2: np.array([8.0])}, np.array([0.0]))]
+    res = solve_cp_distributed_lexicographic_cascade(
+        cps, demands, inner_iters_max=1, normalize=True
+    )
+    delivered = waterfall_serve(10.0 * res.factor_by_cp["p"][None, :], np.array([[[5.0], [8.0]]]))
+    reported = [res.served_by_sector_tier["a"][t][0] for t in (1, 2)]
+    assert reported == pytest.approx(delivered[0, :, 0])

@@ -117,21 +117,19 @@ def _create_C_and_d(tech_capacity: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         C[0, i] = -1.0 if tech_capacity[i] < 0 else 1.0
     d[0] = float(np.sum(np.abs(tech_capacity)))
 
-    for j in range(m - 1):
-        r1 = 1 + 2 * j
-        r2 = r1 + 1
+    # anchor the ratio rows on a nonzero output; a zero anchor would drop every row
+    nonzero = np.flatnonzero(tech_capacity)
+    a = int(nonzero[-1]) if nonzero.size else m - 1
+    ta = tech_capacity[a]
+    for k, j in enumerate(j for j in range(m) if j != a):
         tj = tech_capacity[j]
-        tm = tech_capacity[m - 1]
-        if tj == 0 or tm == 0:
-            C[r1, j] = 0.0
-            C[r1, m - 1] = 0.0
-            C[r2, j] = 0.0
-            C[r2, m - 1] = 0.0
-        else:
-            C[r1, j] = 1.0 / tj
-            C[r1, m - 1] = -1.0 / tm
-            C[r2, j] = -1.0 / tj
-            C[r2, m - 1] = 1.0 / tm
+        if tj == 0 or ta == 0:
+            continue
+        r1 = 1 + 2 * k
+        C[r1, j] = 1.0 / tj
+        C[r1, a] = -1.0 / ta
+        C[r1 + 1, j] = -1.0 / tj
+        C[r1 + 1, a] = 1.0 / ta
 
     return C, d
 
@@ -151,8 +149,8 @@ def create_admm_flex_actor_one_to_many(
     :param in_capacity: Input resource capacity (e.g. rated power in kW).
     :param eta: Efficiency factors for each output (may be negative for
                 bidirectional devices).
-    :param P: Per-output priority penalties.  Positive = penalised,
-              negative = rewarded.  Default: zeros (neutral).
+    :param P: Per-output priority weights, entering the cost as ``-P @ x``:
+              positive = rewarded, negative = penalised.  Default: zeros (neutral).
     :returns: Configured :class:`ADMMFlexActor`.
     """
     eta_arr = np.asarray(eta, dtype=float)

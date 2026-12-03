@@ -19,10 +19,10 @@ import numpy as np
 from .core import (
     COHDAAlgorithmData,
     LocalDecider,
-    ScheduleSelection,
     SolutionCandidate,
     SystemConfig,
     WorkingMemory,
+    _keep_best,
     create_from_updated_sysconf,
 )
 
@@ -86,10 +86,11 @@ def _local_performance_with_global_share(
     new_value: float,
     current_value: float,
     delta_to_target: float,
+    weight: float = 1.0,
 ) -> float:
-    """Combined local + convergence-force performance."""
-    return decider.local_performance(schedule) + decider.convergence_force_factor * (
-        (new_value - current_value) + delta_to_target
+    """Local performance minus the weighted gap to the target left after the change."""
+    return decider.local_performance(schedule) - decider.convergence_force_factor * weight * abs(
+        delta_to_target - (new_value - current_value)
     )
 
 
@@ -98,14 +99,18 @@ def _find_new_value(
     current_index: int,
     current_best_schedule: np.ndarray,
     delta_to_target: float,
+    weight: float = 1.0,
 ) -> float:
-    """Find an improved value for dimension *current_index* via random search."""
+    """Best value for dimension *current_index* found by random search, else the current one."""
     lo, hi = decider.corridors[current_index]
     sampler = decider.distribution(lo, hi)
     possible = [sampler() for _ in range(decider.sample_size_per_value)]
     current_value = float(current_best_schedule[current_index])
+    best_value = current_value
+    best_perf = _local_performance_with_global_share(
+        decider, current_best_schedule, current_value, current_value, delta_to_target, weight
+    )
     perf_tuples: list[tuple[float, float]] = []  # (value, performance)
-    new_value: float | None = None
     iteration = 1
 
     while possible and iteration <= decider.max_iterations:
@@ -114,9 +119,11 @@ def _find_new_value(
         copy_bs = current_best_schedule.copy()
         copy_bs[current_index] = new_value
         perf = _local_performance_with_global_share(
-            decider, copy_bs, new_value, current_value, delta_to_target
+            decider, copy_bs, new_value, current_value, delta_to_target, weight
         )
         perf_tuples.append((new_value, perf))
+        if perf > best_perf:
+            best_value, best_perf = new_value, perf
 
         if len(perf_tuples) == 3:
             # Sort by value ascending; prune based on monotonicity
@@ -135,19 +142,21 @@ def _find_new_value(
 
         iteration += 1
 
-    return new_value if new_value is not None else current_value
+    return best_value
 
 
 def _find_in_local_search_room(
     decider: LocalSearchDecider,
     current_best_schedule: np.ndarray,
     open_schedule: np.ndarray,
+    weights: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Search each dimension independently for an improved value."""
+    """Improve one dimension at a time, each search seeing the dimensions already improved."""
     new_solution = current_best_schedule.copy()
-    for i in range(len(current_best_schedule)):
+    w = np.ones(len(new_solution)) if weights is None else weights
+    for i in range(len(new_solution)):
         new_solution[i] = _find_new_value(
-            decider, i, current_best_schedule, float(open_schedule[i])
+            decider, i, new_solution, float(open_schedule[i]), float(w[i])
         )
     return new_solution
 
@@ -160,27 +169,15 @@ def decide(
 ) -> tuple[SystemConfig, SolutionCandidate]:
     """LocalSearchDecider decide step.
 
-    Searches for a better schedule in the local search corridor.  The
-    *open_schedule* (residual distance from the current candidate sum to the
-    weighted target) guides the convergence-force term.
+    Searches the corridors for a schedule that closes the open gap between
+    the system configuration and the target, then accepts it exactly like
+    the default decider: only if it beats the current candidate.
 
     :returns: Updated ``(system_config, candidate)`` pair.
     """
-    current_best_schedule = candidate.schedules[cohda_data.participant_id - 1].copy()
+    own = candidate.schedules[cohda_data.participant_id - 1].copy()
     target = cohda_data.memory.target_params
-    open_schedule = target.schedule * target.weights - candidate.schedules.sum(axis=0)
-
-    new_best_schedule = _find_in_local_search_room(decider, current_best_schedule, open_schedule)
-    new_candidate = create_from_updated_sysconf(
-        cohda_data.participant_id, sysconfig, new_best_schedule
-    )
-
-    existing = sysconfig.schedule_choices.get(cohda_data.participant_id)
-    if existing is None or not np.array_equal(current_best_schedule, existing.schedule):
-        sysconfig.schedule_choices[cohda_data.participant_id] = ScheduleSelection(
-            schedule=current_best_schedule,
-            counter=cohda_data.counter + 1,
-        )
-        cohda_data.counter += 1
-
-    return sysconfig, new_candidate
+    current = create_from_updated_sysconf(cohda_data.participant_id, sysconfig, own)
+    open_schedule = target.schedule - current.schedules.sum(axis=0)
+    new_schedule = _find_in_local_search_room(decider, own, open_schedule, target.weights)
+    return _keep_best(cohda_data, sysconfig, candidate, [new_schedule])

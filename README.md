@@ -17,19 +17,22 @@ resources. Algorithms are implemented independently of any particular communicat
 backend — a pluggable *carrier* abstraction lets you run the same algorithm code in a
 single asyncio process or across a real network via [mango-agents](https://github.com/OFFIS-DAI/mango).
 
-Ten algorithms are available:
+Thirteen algorithms are available:
 
 | Algorithm | Problem type | Coordination |
 |-----------|-------------|--------------|
 | **ADMM Sharing** | Continuous resource allocation, sum-to-target | Coordinator required |
 | **ADMM Exchange** | Continuous exchange, sum to zero (or ≥ 0 with a free surplus) | Coordinator required |
-| **ADMM Consensus** | Agents converge to a shared target vector | Coordinator required |
+| **ADMM Target reach** | Sum pulled to a target by a quadratic penalty (Boyd's unreduced sharing form; API names say `consensus`) | Coordinator required |
+| **Waterfall CP cascade** | Coupling points between sectors serve priority tiers lexicographically | Coordinator solves centrally from the participants' specs |
+| **Lexicographic CP cascade** | As waterfall, one sharing-ADMM round per tier | Coordinator required, or all-to-all peers (`gossip` variant) |
 | **COHDA** | Combinatorial schedule selection, weighted L1 target | Fully distributed |
 | **Consensus + innovations** | Agree on a shared vector λ; local mismatches sum to zero | Coordinator starts and stops |
 | **DEED-ADMM** | Σ (x_i − y_i) = 0 with local boxes; peers exchange (λ, ξ) (Zhu et al. 2025) | Coordinator starts and stops |
 | **Diffusion** | Σ_j w[j] = target, own cost per entry; the target is learnt by information sharing (de Azevedo et al. 2017) | Fully distributed (coordinator only starts) |
 | **Exact diffusion** | min Σ_k J_k(w) over a common w; adapt-correct-combine reaches the exact minimiser (Yuan et al. 2019) | Coordinator starts and ends at `max_iter` |
 | **FDGDM** | min Σ_i F_i(x_i), Σ_i x_i fixed at the start, local sets; gradients swapped with degree/curvature weights (Bai et al. 2022) | Coordinator splits the start, collects stop flags |
+| **Gossip QP** | Σ_i delta_i = T, quadratic costs, local boxes; one token walks the peers and moves the single multiplier | Fully distributed (token passing) |
 | **DPD-TV** | min Σ_i f_i(x_i), Σ_i g_i(x_i) ≤ 0, local sets; allocations y_i moved by neighbours' multipliers (Camisa et al. 2021) | Coordinator starts; runs to `max_iter` |
 
 Two carriers are included:

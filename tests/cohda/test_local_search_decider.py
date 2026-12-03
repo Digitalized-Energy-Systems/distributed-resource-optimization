@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import random
+
 import numpy as np
 import pytest
 
@@ -82,6 +84,23 @@ class TestFindNewValue:
         vals = [_find_new_value(d, 0, schedule, 5.0) for _ in range(10)]
         assert np.mean(vals) > 3.0  # should be clearly above midpoint
 
+    def test_direction_follows_the_sign_of_the_gap(self):
+        d = _make_decider([1.0], [(0.0, 5.0)])
+        d.convergence_force_factor = 1.0
+        for seed in range(5):
+            random.seed(seed)
+            down = _find_new_value(d, 0, np.array([1.0]), -4.0)
+            random.seed(seed)
+            up = _find_new_value(d, 0, np.array([1.0]), 4.0)
+            assert down <= 1.0 <= up and down < up
+
+    def test_returns_the_best_sample_not_the_last(self):
+        d = _make_decider([0.0], [(0.0, 5.0)], local_perf=lambda s: -float((s[0] - 2.0) ** 2))
+        d.convergence_force_factor = 0.0
+        for seed in range(6):
+            random.seed(seed)
+            assert abs(_find_new_value(d, 0, np.array([0.0]), 0.0) - 2.0) < 0.5
+
 
 class TestFindInLocalSearchRoom:
     def test_output_shape(self):
@@ -103,6 +122,7 @@ class TestFindInLocalSearchRoom:
 @pytest.mark.asyncio
 async def test_cohda_with_local_search_decider_converges():
     """End-to-end: two participants with LocalSearchDecider reach a valid solution."""
+    random.seed(0)
     corridors = [(0.0, 5.0), (0.0, 5.0)]
     initial = [1.0, 1.0]
 
@@ -127,7 +147,8 @@ async def test_cohda_with_local_search_decider_converges():
     start = create_cohda_start_message([4.0, 4.0])
     await start_distributed_optimization([p1, p2], start)
 
-    # LocalSearchDecider is gradient-based — perf is not explicitly evaluated
-    assert p1.memory.solution_candidate is not None
-    assert 1 in p1.memory.solution_candidate.present
-    assert 2 in p1.memory.solution_candidate.present
+    candidate = p1.memory.solution_candidate
+    assert candidate is not None
+    assert 1 in candidate.present
+    assert 2 in candidate.present
+    assert np.allclose(candidate.schedules.sum(axis=0), [4.0, 4.0], atol=0.5)

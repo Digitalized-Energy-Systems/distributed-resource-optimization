@@ -59,7 +59,35 @@ def test_ledger_merge_clips_byzantine_delta():
     algo = GossipQPAlgorithm(a=1.0, dmin=-100.0, dmax=100.0, byzantine_cap_multiple=2.0)
     algo.target = 1.0
     algo._merge({"a": LedgerEntry(delta=999.0, counter=1, weight=1.0, saturated=False)})
-    assert algo.memory["a"].delta == pytest.approx(2.0)
+    assert algo.memory["a"].delta == pytest.approx(200.0)
+
+
+@pytest.mark.asyncio
+async def test_gossip_qp_exchange_with_zero_target_is_not_clipped():
+    """T = 0: entries far above |T| are legitimate; optimum delta = -b."""
+    participants = [
+        create_distributed_qp_participant(
+            a=1.0,
+            dmin=-20.0,
+            dmax=20.0,
+            b=b,
+            convergence_rate=1.0,
+            step_decay_k0=10,
+            termination_tolerance=1e-3,
+            max_hops=2000,
+        )
+        for b in (-10.0, 4.0, 6.0)
+    ]
+    container = ActorContainer()
+    carriers = [SimpleCarrier(container, p) for p in participants]
+    start = create_distributed_qp_start(
+        participants[0], 0.0, negotiation_id="n", n_neighbours=len(participants) - 1
+    )
+    carriers[0].send_to_other(start, cid(carriers[1]))
+    await container.done_event.wait()
+
+    assert participants[0].terminal == "converged"
+    assert [p.delta for p in participants] == pytest.approx([10.0, -4.0, -6.0], abs=1e-2)
 
 
 @pytest.mark.asyncio

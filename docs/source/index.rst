@@ -62,10 +62,10 @@ Algorithms
    .. grid-item-card::
       :shadow: sm
 
-      **ADMM Consensus**
+      **ADMM Target Reach**
       ^^^
-      Drive all agents to agree on a shared solution vector while satisfying individual
-      box and coupling constraints.
+      Pull the agents' summed output to a target vector with a quadratic penalty
+      (unreduced sharing form) while satisfying individual box and coupling constraints.
 
       :doc:`algorithms/admm`
 

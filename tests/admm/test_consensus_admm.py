@@ -46,7 +46,7 @@ async def test_consensus_admm_basic():
 async def test_consensus_admm_two_actors_conv_create():
     """Two identical actors converge to the same allocation.
 
-    With η=[0.6, 0.4] both actors should reach x≈[0.816, 0.544].
+    x = s·[0.6, 0.4]; the least-squares fit of 2x to [1, 2] gives s = 1.4 / (2·0.52).
     """
     actors = [
         create_admm_flex_actor_one_to_many(10, [0.6, 0.4]),
@@ -56,16 +56,16 @@ async def test_consensus_admm_two_actors_conv_create():
     start = create_admm_start_consensus([1.0, 2.0])
     results = await start_coordinated_optimization(actors, coordinator, start)
 
-    expected = np.array([0.8163816641254231, 0.5442936838263125])
-    assert np.allclose(results[0], expected, rtol=1e-2)
-    assert np.allclose(results[1], expected, rtol=1e-2)
+    expected = np.array([0.6, 0.4]) * 1.4 / (2 * 0.52)
+    assert np.allclose(results[0], expected, rtol=1e-3)
+    assert np.allclose(results[1], expected, rtol=1e-3)
 
 
 @pytest.mark.asyncio
 async def test_consensus_admm_three_actors_coord_as_actor():
     """Three identical actors with coordinator-as-actor converge uniformly.
 
-    All three actors should reach x≈[0.545, 0.364].
+    Least squares as above with three actors: s = 1.4 / (3·0.52).
     """
     actors = [
         create_admm_flex_actor_one_to_many(10, [0.6, 0.4]),
@@ -76,9 +76,27 @@ async def test_consensus_admm_three_actors_coord_as_actor():
     start = create_admm_start_consensus([1.0, 2.0])
     results = await start_coordinated_optimization(actors, coordinator, start)
 
-    expected = np.array([0.545531954256762, 0.3637335132272603])
+    expected = np.array([0.6, 0.4]) * 1.4 / (3 * 0.52)
     for r in results:
-        assert np.allclose(r, expected, rtol=1e-2)
+        assert np.allclose(r, expected, rtol=1e-3)
+
+
+@pytest.mark.asyncio
+async def test_target_outweighs_a_small_local_cost():
+    """alpha = 100 against a cost of 1·x: the optimum's sum is 6 - 1/alpha.
+
+    The weight was rho²/alpha = 0.01, so the cost won and the target was ignored (sum 2).
+    """
+    actors = [
+        create_admm_flex_actor_one_to_many(10, [1.0], P=[-1.0]),
+        create_admm_flex_actor_one_to_many(2, [1.0]),
+    ]
+    coordinator = create_consensus_target_reach_admm_coordinator()
+    coordinator.max_iters = 5000
+    results = await start_coordinated_optimization(
+        actors, coordinator, create_admm_start_consensus([6.0])
+    )
+    assert sum(r[0] for r in results) == pytest.approx(6.0 - 1 / 100, abs=2e-2)  # OSQP tolerance
 
 
 @pytest.mark.asyncio

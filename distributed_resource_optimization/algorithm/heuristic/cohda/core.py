@@ -449,6 +449,18 @@ def _decide_default(
 ) -> tuple[SystemConfig, SolutionCandidate]:
     """Evaluate all feasible schedules; keep the best-performing candidate."""
     possible = [np.array(s, dtype=float) for s in decider.schedule_provider(cohda_data.memory)]
+    return _keep_best(
+        cohda_data, sysconfig, candidate, [s for s in possible if decider.is_local_acceptable(s)]
+    )
+
+
+def _keep_best(
+    cohda_data: COHDAAlgorithmData,
+    sysconfig: SystemConfig,
+    candidate: SolutionCandidate,
+    schedules: list[np.ndarray],
+) -> tuple[SystemConfig, SolutionCandidate]:
+    """Adopt the best of *schedules* if it beats *candidate*; record the own choice."""
     current_best = candidate
     if current_best.perf is None:
         current_best = _evaluated(
@@ -457,20 +469,19 @@ def _decide_default(
 
     current_best_schedule = current_best.schedules[cohda_data.participant_id - 1].copy()
 
-    for schedule in possible:
-        if decider.is_local_acceptable(schedule):
-            new_cand = create_from_updated_sysconf(cohda_data.participant_id, sysconfig, schedule)
-            new_perf = cohda_data.performance_function(
-                new_cand.schedules, cohda_data.memory.target_params
+    for schedule in schedules:
+        new_cand = create_from_updated_sysconf(cohda_data.participant_id, sysconfig, schedule)
+        new_perf = cohda_data.performance_function(
+            new_cand.schedules, cohda_data.memory.target_params
+        )
+        if new_perf > current_best.perf:  # type: ignore[operator]
+            current_best = SolutionCandidate(
+                participant_id=new_cand.participant_id,
+                schedules=new_cand.schedules,
+                perf=new_perf,
+                present=new_cand.present,
             )
-            if new_perf > current_best.perf:  # type: ignore[operator]
-                current_best = SolutionCandidate(
-                    participant_id=new_cand.participant_id,
-                    schedules=new_cand.schedules,
-                    perf=new_perf,
-                    present=new_cand.present,
-                )
-                current_best_schedule = schedule
+            current_best_schedule = schedule
 
     existing = sysconfig.schedule_choices.get(cohda_data.participant_id)
     if existing is None or not np.array_equal(current_best_schedule, existing.schedule):

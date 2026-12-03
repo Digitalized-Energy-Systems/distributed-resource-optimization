@@ -122,7 +122,13 @@ from ..core import (
     ADMMMessage,
 )
 from ..types import CPAdmmResult, CPSpec, SectorDemand
-from .kernel import _characteristic_scale, _local_regularization, _z_sigma_cell_update
+from ..waterfall.core import waterfall_serve
+from .kernel import (
+    _RHO_ADAPT_ITERS,
+    _characteristic_scale,
+    _local_regularization,
+    _z_sigma_cell_update,
+)
 
 if TYPE_CHECKING:
     from ....carrier.core import Carrier
@@ -176,7 +182,7 @@ def solve_cp_distributed_lexicographic_cascade(
     :param rho: Sharing-ADMM penalty.
     :param inner_iters_max: Cap on the per-round inner iteration
         count.  If hit, the round closes with the current iterate's
-        :math:`\\sigma`, which is feasible-suboptimal.
+        :math:`\\sigma`; the reported service is read off the final ``r``.
     :param inner_abs_tol: Convergence threshold on
         :math:`\\max(\\|\\bar x - z\\|_\\infty,
         \\rho\\,\\|z - z_{\\text{prev}}\\|_\\infty,
@@ -200,8 +206,8 @@ def solve_cp_distributed_lexicographic_cascade(
         asynchronous gossip variant, so it is off by default. A larger
         ``r_regularization`` accelerates the ridge when enabled.
     :param adaptive_rho: When ``True`` (default), rebalance :math:`\\rho`
-        each iteration per Boyd §3.4.1 — :math:`\\times \\tau` when
-        primal :math:`>` ``rho_mu`` :math:`\\times` dual,
+        in the first 100 iterations of each round per Boyd §3.4.1 —
+        :math:`\\times \\tau` when primal :math:`>` ``rho_mu`` :math:`\\times` dual,
         :math:`/ \\tau` in the opposite case, with ``u`` rescaled
         inversely. Essential for the all-CPs-at-:math:`r=0` binding case
         (e.g. idle surplus P2G while another sector's tier binds), where
@@ -405,7 +411,7 @@ def solve_cp_distributed_lexicographic_cascade(
             # ----- adaptive penalty (Boyd 3.4.1 residual balancing) -----
             # Rebalance rho on lopsided residuals; rescale u = u_unscaled
             # / rho inversely so the unscaled dual is preserved.
-            if adaptive_rho:
+            if adaptive_rho and inner_iter < _RHO_ADAPT_ITERS:
                 if primal_res > rho_mu * dual_res and rho_f * rho_tau <= rho_hi:
                     rho_f *= rho_tau
                     u /= rho_tau
@@ -430,11 +436,10 @@ def solve_cp_distributed_lexicographic_cascade(
     # r is dimensionless and comes back untouched; every other output is a quantity and
     # has to leave the normalised frame the solve ran in.
     factor_by_cp: dict[str, np.ndarray] = {c.cp_id: r_curr[i].copy() for i, c in enumerate(cps)}
+    # sigma is the prox's claim; on an early stop r may not deliver it
+    served = waterfall_serve(base_supply - x.sum(axis=0), D) * scale
     served_by_sector_tier = {
-        d.sector: {
-            t: sigma_per_tier[t][sec_idx[d.sector], :] * scale for t in all_tiers if t in tier_idx
-        }
-        for d in demands
+        d.sector: {t: served[sec_idx[d.sector], tier_idx[t], :] for t in all_tiers} for d in demands
     }
 
     history: dict[str, Any] = {}
@@ -700,7 +705,7 @@ class LexicographicCascadeGlobalActor(ADMMGlobalActor):
     def adapt_rho(
         self, primal_res: float, dual_res: float, rho: float, u: np.ndarray
     ) -> tuple[float, np.ndarray]:
-        if not self.adaptive_rho:
+        if not self.adaptive_rho or self.iters > _RHO_ADAPT_ITERS:
             return rho, u
         if primal_res > self.rho_mu * dual_res and rho * self.rho_tau <= self.rho_hi:
             return rho * self.rho_tau, u / self.rho_tau
@@ -845,6 +850,7 @@ class _TierSweep:
     per_round_iters: list[int]
     per_round_converged: list[bool]
     theta_final: np.ndarray
+    served: np.ndarray
     primal_res: float
     dual_res: float
     history_primal: list[float]
@@ -1012,6 +1018,7 @@ class DistributedLexicographicCascadeCoordinator(Coordinator):
             per_round_iters=[],
             per_round_converged=[],
             theta_final=actor.theta,
+            served=np.zeros_like(frame.D),
             primal_res=0.0,
             dual_res=0.0,
             history_primal=[],
@@ -1035,6 +1042,7 @@ class DistributedLexicographicCascadeCoordinator(Coordinator):
                 sweep.history_dual.append(actor.last_dual)
 
         sweep.theta_final = actor.theta
+        sweep.served = waterfall_serve(frame.base_supply - sum(x_state), frame.D)
         return sweep
 
     # ------------------------------------------------------------------
@@ -1047,9 +1055,7 @@ class DistributedLexicographicCascadeCoordinator(Coordinator):
     ) -> dict[str, dict[int, np.ndarray]]:
         return {
             d.sector: {
-                t: sweep.sigma_per_tier[t][frame.sec_idx[d.sector], :].copy()
-                for t in frame.tiers
-                if t in frame.tier_idx
+                t: sweep.served[frame.sec_idx[d.sector], frame.tier_idx[t], :] for t in frame.tiers
             }
             for d in demands
         }

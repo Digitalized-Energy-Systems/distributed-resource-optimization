@@ -17,8 +17,8 @@ Choosing an Algorithm
    * - :doc:`ADMM Sharing <algorithms/admm>`
      - Continuous resource allocation, sum-to-target
      - Central coordinator
-   * - :doc:`ADMM Consensus <algorithms/admm>`
-     - Agents converge to a shared target vector
+   * - :doc:`ADMM Target reach <algorithms/admm>`
+     - Sum pulled to a target by a quadratic penalty (API names say *consensus*)
      - Central coordinator
    * - :doc:`COHDA <algorithms/cohda>`
      - Combinatorial schedule selection, L1 target

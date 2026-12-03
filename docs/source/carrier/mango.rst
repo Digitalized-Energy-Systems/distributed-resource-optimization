@@ -71,8 +71,8 @@ Example — COHDA with MangoCarrier
 
    asyncio.run(main())
 
-Example — ADMM Consensus with MangoCarrier
--------------------------------------------
+Example — ADMM Target Reach with MangoCarrier
+---------------------------------------------
 
 .. code-block:: python
 

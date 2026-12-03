@@ -92,3 +92,9 @@ async def test_flex_actor_ignores_messages_other_than_admm():
     await actor.on_exchange_message(carrier, object(), {})
     assert carrier.test_neighbor_messages == {}
     assert actor.x.size == 0
+
+
+def test_flex_actor_keeps_the_ratio_when_the_last_efficiency_is_zero():
+    actor = create_admm_flex_actor_one_to_many(10, [0.5, 0.4, 0.0])
+    assert np.any(actor.C @ np.array([5.0, 0.0, 0.0]) > actor.d + 1e-9)
+    assert np.all(actor.C @ np.array([5.0, 4.0, 0.0]) <= actor.d + 1e-9)

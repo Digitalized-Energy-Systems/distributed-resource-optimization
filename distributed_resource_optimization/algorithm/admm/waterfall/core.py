@@ -363,7 +363,7 @@ class WaterfallADMMStart(OptimizationMessage):
     :param abs_tol: Convergence tolerance.
     :param priority_tiers: ``P`` in the strict-monotone schedule.
     :param priority_weight_base: Base of the strict-monotone schedule.
-    :param r_damping: Trust-region damping.
+    :param r_damping: Ignored, kept for API compatibility.
     :param record_history: Persist per-iteration diagnostics on the result.
     """
 
