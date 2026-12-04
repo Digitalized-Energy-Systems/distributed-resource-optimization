@@ -14,7 +14,7 @@ No stop rule (the paper runs a fixed number of iterations): every participant ru
 receiver only (the paper drops an edge for both ends), so Σ y drifts under loss.
 """
 
-# 2026-12-02 D-365–D-372: plan docs/dpd-tv-plan.md (S8d); D-369 step α₀/(t+1)^0.6; D-370 no stop
+# 2026-12-02 D-365–D-372: design docs/design.md §2.7 (S8d); D-369 step α₀/(t+1)^0.6; D-370 no stop
 # rule; D-371 receiver-only loss handling; the round loop is a copy (D-166, D-337)
 
 from __future__ import annotations
